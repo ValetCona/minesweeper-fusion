@@ -1847,6 +1847,7 @@
           btn.type = 'button';
           btn.textContent = g.label;
           btn.addEventListener('click', function () {
+            sndReveal();
             sizeIdx = si;
             picIdx = SIZE_GROUPS[si].entries[lastNum[si]].idx;
             buildNumSeg();
@@ -1862,6 +1863,7 @@
             btn.type = 'button';
             btn.textContent = '#' + e.num;
             btn.addEventListener('click', function () {
+              sndReveal();
               lastNum[sizeIdx] = ni;
               picIdx = e.idx;
               syncSelectors();
@@ -1899,8 +1901,8 @@
           modeDigBtn.setAttribute('aria-pressed', m === 'dig' ? 'true' : 'false');
           modeFlagBtn.setAttribute('aria-pressed', m === 'flag' ? 'true' : 'false');
         }
-        modeDigBtn.addEventListener('click', function () { setMode('dig'); });
-        modeFlagBtn.addEventListener('click', function () { setMode('flag'); });
+        modeDigBtn.addEventListener('click', function () { if (mode !== 'dig') sndReveal(); setMode('dig'); });
+        modeFlagBtn.addEventListener('click', function () { if (mode !== 'flag') sndReveal(); setMode('flag'); });
 
         soundBtn.addEventListener('click', function () {
           soundOn = !soundOn;

@@ -187,6 +187,27 @@
       .reset-btn svg { width: 19px; height: 19px; display: block; pointer-events: none; }
       .reset-btn[hidden] { display: none; }
       .status-actions { display: flex; align-items: center; gap: 8px; }
+      /* Temporary dev-only "演出テスト" button (special [?] board,
+         phase 1 only): a text pill in the same control row as the
+         snapshot / reset buttons. Hidden in every other state. */
+      .fx-test-btn {
+        height: 36px; min-height: 36px;
+        padding: 0 12px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--btn-face);
+        color: var(--ink);
+        font: inherit;
+        font-weight: 700;
+        font-size: 13px;
+        cursor: pointer;
+        white-space: nowrap;
+        flex: none;
+      }
+      .fx-test-btn:hover:not(:disabled) { background: var(--well); }
+      .fx-test-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .fx-test-btn:disabled { opacity: .45; cursor: default; }
+      .fx-test-btn[hidden] { display: none; }
       /* Read-only snapshot view (opened with a #snap= hash): the
          selectors and every control are hidden, and the board
          ignores the pointer entirely — the frozen state is only
@@ -276,12 +297,18 @@
       #board {
         display: grid;
         gap: 2px;
+        /* Size container: the number glyphs derive their
+           font-size from this element's actual width in cqw
+           units (see .cell), so glyph sizing is resolved in
+           the same layout pass as the cells themselves and
+           cannot lag behind when the board resizes or moves. */
+        container-type: inline-size;
         /* Explicit width (not % of the fit-content panel) so the panel re-sizes
            correctly when the difficulty — and thus the column count — changes.
            The cap tracks the main column (max 1480px) minus main/panel/wrap
            padding and borders (28 + 30 + 14 = 72px), so a wide board shrinks
            its cells to fit instead of overflowing the panel on desktop. */
-        width: min(calc(var(--cols) * 46px), calc(min(100vw, 1480px) - 72px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px));
         margin: 0 auto;
         touch-action: manipulation;
         user-select: none;
@@ -302,6 +329,15 @@
         cursor: pointer;
         background: var(--cell);
         font-size: calc(var(--cellpx, 46px) * 0.5);
+        /* Same value as the --cellpx line above (half the cell
+           width: board width minus the 2px inter-cell gaps,
+           divided by the column count), but derived directly
+           from the board's actual width — 100cqw is the #board
+           size container's inline size — so it is settled in
+           the same layout pass as the cells. Browsers without
+           container units drop this declaration and keep the
+           --cellpx fallback above. */
+        font-size: calc((100cqw - (var(--cols) - 1) * 2px) / var(--cols) * 0.5);
         line-height: 1;
         border-radius: 0;
         position: relative;
@@ -351,16 +387,16 @@
       #colHints[hidden], #rowHints[hidden], .p-corner[hidden] { display: none; }
       .board-wrap.has-picross #board {
         grid-area: board;
-        width: min(calc(var(--cols) * 46px), calc(min(100vw, 1480px) - 72px - 76px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 76px));
       }
       .board-wrap.has-picross[data-maxruns="4"] #board {
-        width: min(calc(var(--cols) * 46px), calc(min(100vw, 1480px) - 72px - 92px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 92px));
       }
       .board-wrap.has-picross[data-maxruns="5"] #board {
-        width: min(calc(var(--cols) * 46px), calc(min(100vw, 1480px) - 72px - 106px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 106px));
       }
       .board-wrap.has-picross[data-maxruns="6"] #board {
-        width: min(calc(var(--cols) * 46px), calc(min(100vw, 1480px) - 72px - 120px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 120px));
       }
       .hint-cell {
         display: flex; align-items: center; justify-content: flex-end;
@@ -424,6 +460,147 @@
       .board-wrap.memo-on .hint-cell.openable { cursor: default; }
       .board-wrap.memo-on .hint-cell.openable:hover { background: transparent; }
 
+      /* ---------- expansion glitch (special [?] board) ---------- */
+      /* Phase 1 clear first runs a ~0.5s growth phase in two
+         split phases (see startExpansion): the DOM is switched
+         to the final 16x16 at once and presented pre-reveal
+         (area A keeps its phase-1 content, the L region is
+         masked invisible via .fx-lmask), and the final
+         geometry — panel size, hint chrome sizes, cell pitch —
+         is sampled once from that free, unpinned, stationary
+         layout before anything moves. Growth phase 1 (~0.25s
+         ease-out) then moves ONLY the frame: the panel's
+         width/height transition to the final size while the
+         board is held at its phase-1 pitch, position and hint
+         chrome inside it. Growth phase 2 (~0.25s ease-out)
+         moves ONLY the board: with the frame stationary at
+         its final size, the pitch (--fxpitch, the registered
+         property driving every board-width formula), the
+         row-hint column width (--fxroww) and the column-hint
+         height (--fxcolh) transition to the final values
+         sampled from the stable layout, so the board slides
+         right/down with the growing hint area into its final
+         position. Each phase moves exactly one kind of thing
+         and every measurement is taken from a layout at rest,
+         so no measurement can be polluted by a simultaneous
+         animation. The pitch is monotonic between its two
+         endpoints: unchanged on desktop (pitch1 == pitch2),
+         only shrinking towards the phase-2 pitch on narrow
+         screens, never below either endpoint. When phase 2
+         lands, every inline geometry value equals the natural
+         layout's value and is dropped, so from then to the
+         end of the glitch the layout is the ordinary phase-2
+         layout itself, completely fixed. The
+         status actions fade out over the same half second and
+         back in at the end. Then the ~5s timeline: phase A
+         (0-2s) glitches the masked board hard, at 2s the reveal
+         unmasks the L region and switches area A and the hints
+         to the full board's values (content only — the layout
+         never moves again), and the mine counter counts up,
+         phase B (2-4.5s) keeps glitching with a decaying
+         envelope, and 4.5-5s everything fades to silence. The
+         intensity is centralised in the --g custom property
+         (0..1) on the board wrap, driven per-frame from JS
+         (startExpansion); the RGB split / flicker is an inline
+         filter from JS. The displacement itself ignores the
+         board's grid: at most three reusable overlay layers
+         (clones of the whole wrap, built once at sequence
+         start and rebuilt after the reveal) are kept for the
+         whole sequence; each spawn only rewrites a layer's
+         clip-path — the rectangle computed from the wrap's
+         live pixel size at that moment, so pieces distribute
+         over the whole current board — to an arbitrary pixel
+         rectangle: a thin slice at any y (even mid-row) or a
+         rectangular patch — plus its transform and (for small
+         pieces only, briefly) filter, so the break never lines
+         up with the rows without ever creating DOM per piece.
+         No drop-shadow is used on the layers: the RGB-split
+         impression comes from the coloured layers' own
+         transform offsets. The layers are all destroyed when
+         the sequence ends. The mine counter has its own --cg:
+         during phase A it shows no number at all — its display
+         scrambles at high speed through random digits mixed
+         with mojibake-style glyphs under a strong --cg — then
+         at the reveal the count-up takes over: it runs the
+         whole phase B and lands exactly when the glitch
+         converges at ~5s, with the digit scramble concentrated
+         early and --cg easing down as the value settles. */
+      /* Growth geometry: registered length properties, so
+         they can transition. --fxpitch drives every
+         board-width formula (the 46px term); --fxroww is the
+         board wrap's row-hint column width and --fxcolh the
+         column-hint cells' height — together they place the
+         board inside the wrap. .fx-split swaps the wrap's
+         natural hint chrome for these properties (JS sets the
+         inline values: phase-1 geometry during growth phase
+         1, final geometry as growth phase 2's targets).
+         .fx-prep marks the no-transition commit step and
+         .fx-anim carries growth phase 2's .25s ease-out
+         transitions. Outside the sequence the properties
+         simply hold their initial values and the layout is
+         the ordinary live layout. --cellpx (the glyph size)
+         is registered for the same reason: JS transitions it
+         in step with the pitch between the two sampled
+         endpoint values, so glyph sizing never needs a
+         mid-sequence layout read either. */
+      @property --fxpitch {
+        syntax: '<length>';
+        inherits: true;
+        initial-value: 46px;
+      }
+      @property --cellpx {
+        syntax: '<length>';
+        inherits: true;
+        initial-value: 46px;
+      }
+      @property --fxroww {
+        syntax: '<length>';
+        inherits: true;
+        initial-value: 60px;
+      }
+      @property --fxcolh {
+        syntax: '<length>';
+        inherits: true;
+        initial-value: 0px;
+      }
+      .board-wrap.fx-anim { transition: --fxpitch .25s ease-out, --fxroww .25s ease-out, --fxcolh .25s ease-out; }
+      .board-wrap.fx-anim #board { transition: --cellpx .25s ease-out; }
+      .board-wrap.fx-prep { transition: none; }
+      .board-wrap.fx-prep #board { transition: none; }
+      /* Split-growth hold: while .fx-split is on, the wrap's
+         hint chrome comes from the registered properties
+         instead of the natural per-board rules, so JS can
+         hold it at the phase-1 size and then transition it
+         to the final size in growth phase 2. */
+      .board-wrap.has-picross.fx-split { grid-template-columns: var(--fxroww) auto !important; }
+      .board-wrap.fx-split #colHints .hint-cell { height: var(--fxcolh); }
+      /* Pre-reveal mask (expansion growth + phase A): L-region
+         cells and hint lines are invisible but keep their
+         layout boxes, so the geometry is already final. */
+      .fx-lmask { visibility: hidden !important; }
+      .board-wrap.glitching {
+        position: relative;
+        will-change: transform;
+      }
+      .board-wrap.glitching #board,
+      .board-wrap.glitching #colHints,
+      .board-wrap.glitching #rowHints { will-change: filter; }
+      /* Reusable glitch overlay layers: pooled clones whose
+         clip-path / transform / filter are rewritten in place.
+         Containment keeps their repaints off the main board. */
+      .glitch-layer {
+        contain: layout style paint;
+        will-change: transform, clip-path;
+      }
+      /* Counter glitch during the count-up: RGB-split text-shadow
+         scaled by --cg, plus a small jitter transform from JS. */
+      .mine-counter.glitching .mc-num {
+        text-shadow:
+          calc(var(--cg, 0) * 3px) 0 0 rgba(255, 30, 60, .85),
+          calc(var(--cg, 0) * -3px) 0 0 rgba(0, 190, 255, .85);
+        will-change: transform;
+      }
+
       /* ---------- under-board controls ---------- */
       .controls {
         display: flex;
@@ -477,15 +654,15 @@
         .panel { padding: 9px 10px 10px; }
         .seg button { padding: 6px 10px; font-size: 13px; }
         /* Narrower chrome at phone width: main 16 + panel 20 = 36px. */
-        #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px)); }
+        #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px)); }
         .board-wrap.has-picross { grid-template-columns: 52px auto; }
-        .board-wrap.has-picross #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 68px)); }
+        .board-wrap.has-picross #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 68px)); }
         .board-wrap.has-picross[data-maxruns="4"] { grid-template-columns: 64px auto; }
-        .board-wrap.has-picross[data-maxruns="4"] #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 80px)); }
+        .board-wrap.has-picross[data-maxruns="4"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 80px)); }
         .board-wrap.has-picross[data-maxruns="5"] { grid-template-columns: 76px auto; }
-        .board-wrap.has-picross[data-maxruns="5"] #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 92px)); }
+        .board-wrap.has-picross[data-maxruns="5"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 92px)); }
         .board-wrap.has-picross[data-maxruns="6"] { grid-template-columns: 88px auto; }
-        .board-wrap.has-picross[data-maxruns="6"] #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 104px)); }
+        .board-wrap.has-picross[data-maxruns="6"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 104px)); }
         .hint-cell { font-size: 13px; gap: 5px; padding-right: 6px; }
         /* 12-column boards at phone width: shrink the hint type and
            the row-hint column so the cells keep as much of the
@@ -493,11 +670,11 @@
         .board-wrap.has-picross[data-cols="12"] .hint-cell { font-size: 11px; gap: 3px; padding-right: 4px; }
         .board-wrap.has-picross[data-cols="12"] .hint-cell.col-hint { gap: 2px; padding-bottom: 5px; }
         .board-wrap.has-picross[data-cols="12"][data-maxruns="4"] { grid-template-columns: 54px auto; }
-        .board-wrap.has-picross[data-cols="12"][data-maxruns="4"] #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 70px)); }
+        .board-wrap.has-picross[data-cols="12"][data-maxruns="4"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 70px)); }
         .board-wrap.has-picross[data-cols="12"][data-maxruns="5"] { grid-template-columns: 62px auto; }
-        .board-wrap.has-picross[data-cols="12"][data-maxruns="5"] #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 78px)); }
+        .board-wrap.has-picross[data-cols="12"][data-maxruns="5"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 78px)); }
         .board-wrap.has-picross[data-cols="12"][data-maxruns="6"] { grid-template-columns: 70px auto; }
-        .board-wrap.has-picross[data-cols="12"][data-maxruns="6"] #board { width: min(calc(var(--cols) * 46px), calc(100vw - 36px - 86px)); }
+        .board-wrap.has-picross[data-cols="12"][data-maxruns="6"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 86px)); }
       }
     </style>
   </head>
@@ -515,6 +692,7 @@
             <span class="mc-num" id="mineCounterNum">7</span>
           </div>
           <div class="status-actions">
+            <button type="button" class="fx-test-btn" id="fxTestBtn" hidden>演出テスト</button>
             <button type="button" class="reset-btn" id="memoEraseBtn" aria-label="メモをすべて消す" title="メモをすべて消す" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             </button>
@@ -593,6 +771,12 @@
         // source alone — the outside hints only, or the cell numbers
         // only, are each insufficient.
         // mines/numbered/qmark are cell indices (row * cols + col).
+        // One extra entry sits outside the size/number scheme: the
+        // special "[?]" expand board (special: "expand"). Its
+        // phase1 is a normal 8x8 board; clearing it grows the board
+        // into full, a 16x16 board whose top-left 8x8 continues that
+        // same position (full's numbered/qmark givens sit only in
+        // the added L region). See startExpansion / expandToPhase2.
         var PICROSS_BOARDS = [
           {"rows":5,"cols":5,"label":"[5x5] #1","mines":[1,5,14,17,18,19,20],"rowHints":[[null],[1],[null],[3],[1]],"colHints":[[1,1],[null],[1],[null],[null]],"numbered":[3,9,22,24],"qmark":[2,6,10,12,16]},
           {"rows":5,"cols":5,"label":"[5x5] #2","mines":[4,7,11,13,17,20,21],"rowHints":[[1],[null],[1,1],[1],[2]],"colHints":[[null],[1,1],[null,1],[null],[1]],"numbered":[1,8,14,24],"qmark":[0,3,9,18,23]},
@@ -697,7 +881,8 @@
           {"rows":12,"cols":12,"label":"[12x12] #5","mines":[1,3,19,20,29,33,35,38,46,47,48,54,55,56,59,63,68,70,71,72,74,75,78,87,99,100,102,103,110,111,112,115,117,119,121,123,132,133,137,138],"rowHints":[[1,1],[null],[1,1,1],[null,2],[1,3,null],[1,1,2],[1,null,1],[1],[null,2],[null,1,null,1],[1,1],[2,null]],"colHints":[[1,1,1],[null,null],[1,null,1],[null,null],[2],[1,null],[1,1,null,1],[null,null,null],[null,2],[null,null],[null,null],[4,1]],"numbered":[13,16,21,22,25,37,39,51,60,61,83,94,118,128],"qmark":[4,14,36,40,44,52,76,91,101,108,114,116,139,141]},
           {"rows":12,"cols":12,"label":"[12x12] #6","mines":[5,7,13,23,26,27,31,34,39,42,46,48,49,50,57,58,62,64,65,67,68,69,73,78,83,88,89,91,92,102,105,109,110,113,117,123,125,132,134,135],"rowHints":[[null,1],[null,null],[null,null,1],[null,1,null],[null,null],[1,2,3],[null,null,null],[null,2],[1,1],[2,1,null],[1,null],[1,2]],"colHints":[[1,1],[null,1,1,1],[1,null,1,1],[2,null],[1,null],[null,1,1,null],[1,null,1],[1,1,1,1],[1,1],[2,2],[3],[null,null]],"numbered":[6,9,11,14,16,17,24,29,44,54,101,116,120,128,143],"qmark":[2,18,25,33,38,56,76,77,86,100,114,115,118,121,137]},
           {"rows":12,"cols":12,"label":"[12x12] #7","mines":[1,3,5,8,10,12,21,27,28,31,41,44,48,55,56,57,61,62,65,67,68,71,80,85,86,88,95,97,100,101,108,111,112,115,117,120,124,129,131,138],"rowHints":[[1,null,null,1,1],[1,1],[2,null],[null,null],[1,null],[null,1,2,1],[1],[2,null,null],[1,null],[1,null,null,null],[null,null,1,null],[1]],"colHints":[[null,1,2],[null,1,2],[1,1],[1,1,1],[null,4],[null,null,1,null],[null],[1,null,null],[1,null],[null,null,null],[null],[null,1,1]],"numbered":[0,18,30,42,43,63,66,83,91,99,122,123,125,127],"qmark":[13,17,19,29,33,75,81,113,118,119,121,135,137]},
-          {"rows":12,"cols":12,"mines":[5,7,16,25,27,33,35,42,43,45,50,53,55,66,70,75,82,86,91,98,99,100,101,108,110,112,113,116,117,118,119,120,123,124,126,130,138,139,141,142],"rowHints":[[null,1],[null],[1,1,1,1],[2,1],[null,1,null],[null,1],[1,null],[null,1],[null],[1,1,null,4],[null,null,null,1],[null,null]],"colHints":[[2],[null],[1,3],[null,1,null,1],[1,null],[1,1,null],[1,1,2],[1,null,null,1],[null],[null,null,1],[null,null],[1,null]],"numbered":[21,23,24,44,59,60,72,73,84,102,107,111,121],"qmark":[12,14,26,40,46,47,49,78,81,94,105,114,133,136],"difficulty":70,"label":"[12x12] #8","num":8}
+          {"rows":12,"cols":12,"mines":[5,7,16,25,27,33,35,42,43,45,50,53,55,66,70,75,82,86,91,98,99,100,101,108,110,112,113,116,117,118,119,120,123,124,126,130,138,139,141,142],"rowHints":[[null,1],[null],[1,1,1,1],[2,1],[null,1,null],[null,1],[1,null],[null,1],[null],[1,1,null,4],[null,null,null,1],[null,null]],"colHints":[[2],[null],[1,3],[null,1,null,1],[1,null],[1,1,null],[1,1,2],[1,null,null,1],[null],[null,null,1],[null,null],[1,null]],"numbered":[21,23,24,44,59,60,72,73,84,102,107,111,121],"qmark":[12,14,26,40,46,47,49,78,81,94,105,114,133,136],"difficulty":70,"label":"[12x12] #8","num":8},
+          {"label":"[?]","special":"expand","phase1":{"rows":8,"cols":8,"label":"[8x8]","mines":[4,7,13,16,19,22,23,26,39,41,42,44,47,49,50,58,59,62,63],"rowHints":[[null,1],[1],[1,1,null],[1],[null],[null,1,null],[null],[null,null]],"colHints":[[null],[2],[null,3],[null,1],[1,null],[1],[1,null],[null,1,2,null]],"numbered":[1,2,11,14,15,24,28,36],"qmark":[3,5,6,21,30,35,40]},"full":{"rows":16,"cols":16,"mines":[4,7,11,12,14,15,21,24,26,27,28,32,35,38,39,43,44,47,50,56,57,59,61,71,81,82,84,87,90,91,92,94,97,98,105,106,109,114,115,118,119,127,130,131,134,137,138,141,143,148,149,154,155,162,164,179,194,200,209,210,212,213,218,227,232,238,239,240,241,246,249],"rowHints":[[null,null,2,2],[1,null,null],[null,null,null,2,1],[null,null,null,null],[1],[null,null,1,null,null],[2,2,1],[2,null,null],[2,1,2,null,null],[null,null],[1,1],[null],[null,null],[2,2,1],[1,null,2],[2,null,1]],"colHints":[[null,1],[null,null,null],[null,4,null,2],[null,2,null,null],[null,null,null,1],[1,null,1],[1,2,null],[null,1,2,1],[null,1,1,1],[null,1,null,1],[null,null,null,null],[null,null,null],[3,null],[null,null,null],[1,null,null],[1,1,2,null]],"numbered":[10,30,123,195,196],"qmark":[133,201,214,216]},"stats":{"phase1":{"basicCombined":64,"switches":3,"numBasic":23,"picBasic":28,"picExact":34,"numSubset":29,"depth1Rounds":1},"phase2":{"reachL":1,"switches":6,"numReachL":0.140625,"picExactDet":256,"exactRounds":3,"depth1Completes":true,"depth1DetL":192,"depth1Rounds":3,"lNumbered":5,"lQmark":4}}}
         ];
 
         var boardEl = document.getElementById('board');
@@ -711,6 +896,8 @@
         var memoBtn = document.getElementById('memoBtn');
         var memoEraseBtn = document.getElementById('memoEraseBtn');
         var snapBtn = document.getElementById('snapBtn');
+        var fxTestBtn = document.getElementById('fxTestBtn');
+        var statusActionsEl = document.querySelector('.status-actions');
         var panelEl = document.querySelector('.panel');
         var messageEl = document.getElementById('message');
         var modeDigBtn = document.getElementById('modeDig');
@@ -766,6 +953,147 @@
           } catch (e) {}
         }
         function sndWin() { tick(1700, 0.09); tick(2100, 0.09, 0.07); tick(2600, 0.09, 0.14); }
+        // Expansion-sequence audio (WebAudio, follows the same
+        // sound on/off switch as every other sound): an
+        // electrical transformer buzz — a 100Hz fundamental
+        // (twice the 50Hz mains frequency, the dominant hum
+        // component) with 200/300/400Hz harmonics stacked in
+        // decay over a sawtooth-leaning core, and only a thin
+        // 50Hz sine underneath. The lowpass is opened to
+        // ~1000Hz so the harmonics keep their edge and the
+        // sound reads as ブーン, not as a distant rumble:
+        // there is deliberately no slow amplitude LFO (that
+        // wobble read as wind / a passing car) and no broadband
+        // low crackle bed (that read as a blizzard) — the fine
+        // amplitude texture comes from the 100Hz buzz itself.
+        // The fluorescent-flicker element is the buzz itself
+        // being gated: a starter re-striking chops it into
+        // short stutters (ブツッ、ブツブツッ). Cluster counts
+        // are guaranteed per phase (see below), not left to
+        // chance, so the chatter always sounds several times.
+        // One master swell envelope shapes everything: quiet
+        // at the start, peaking at the board swap (~2s), then
+        // decaying to silence at ~5s.
+        // Returns a handle with stop(), or null when silent.
+        function startGlitchAudio(totalMs) {
+          if (!soundOn) return null;
+          try {
+            ensureAudio();
+            var t0 = audioCtx.currentTime + 0.02;
+            var total = totalMs / 1000;
+            var master = audioCtx.createGain();
+            // Swell envelope: starts small, peaks at the board
+            // swap (~2s in), then decays away to silence at the
+            // end. The hum and the bursts both run through this
+            // master gain, so both swell and fade together.
+            var swapAt = Math.min(2.0, total * 0.4);
+            master.gain.setValueAtTime(0, t0);
+            master.gain.linearRampToValueAtTime(0.5, t0 + 0.45);
+            master.gain.linearRampToValueAtTime(1.0, t0 + swapAt);
+            master.gain.linearRampToValueAtTime(0.3, t0 + total - 0.5);
+            master.gain.linearRampToValueAtTime(0, t0 + total);
+            master.connect(audioCtx.destination);
+
+            // Open lowpass (~1000Hz): the harmonic stack keeps
+            // its buzzy edge instead of being muffled into a
+            // low rumble. Overall gain level is unchanged.
+            var humFilter = audioCtx.createBiquadFilter();
+            humFilter.type = 'lowpass'; humFilter.frequency.value = 1000; humFilter.Q.value = 0.6;
+            var humGain = audioCtx.createGain(); humGain.gain.value = 0.115;
+            // Gate node: normally fully open; the flicker events
+            // below slam it shut for a few tens of ms at a time,
+            // chopping the buzz itself (starter re-strike).
+            var gate = audioCtx.createGain(); gate.gain.value = 1;
+            humFilter.connect(humGain); humGain.connect(gate); gate.connect(master);
+            var oscs = [];
+            // Sawtooth-leaning buzz stack: 100Hz fundamental
+            // (sawtooth core for the edge + sine for body),
+            // harmonics at 200/300/400Hz decaying with height,
+            // and a thin 50Hz sine only as support underneath.
+            // No slow LFO: the swell master is the only slow
+            // amplitude movement.
+            [[50, 'sine', 0.2], [100, 'sawtooth', 0.6], [100, 'sine', 0.4],
+             [200, 'sine', 0.28], [300, 'sine', 0.16], [400, 'sine', 0.09]].forEach(function (spec) {
+              var o = audioCtx.createOscillator();
+              o.type = spec[1]; o.frequency.value = spec[0];
+              var og = audioCtx.createGain(); og.gain.value = spec[2];
+              o.connect(og); og.connect(humFilter);
+              o.start(t0); o.stop(t0 + total + 0.1);
+              oscs.push(o);
+            });
+
+            // Fluorescent-starter chatter, pre-planned per
+            // phase with guaranteed minimum counts — the old
+            // purely random rescheduling could (and did) run a
+            // whole sequence without a single stutter. Each
+            // cluster gates the buzz off and back on 1-4 times
+            // in quick succession (a re-strike stutter), each
+            // gate lasting 30-80ms. There is no noise layer
+            // under the clusters: the broadband crackle bed is
+            // gone, so nothing blurs the buzz into weather.
+            var stopped = false;
+            var burstTimers = [];
+            function flicker() {
+              if (stopped) return;
+              try {
+                var t = audioCtx.currentTime;
+                var pulses = 1 + Math.floor(Math.random() * 4); // 1-4 gates per cluster
+                var tt = t;
+                for (var i = 0; i < pulses; i++) {
+                  var off = 0.03 + Math.random() * 0.05; // 30-80ms per gate
+                  gate.gain.setValueAtTime(1, tt);
+                  gate.gain.linearRampToValueAtTime(0.04, tt + 0.004);
+                  gate.gain.setValueAtTime(0.04, tt + off);
+                  gate.gain.linearRampToValueAtTime(1, tt + off + 0.007);
+                  tt += off + 0.007 + 0.015 + Math.random() * 0.035;
+                }
+              } catch (e) { /* decoration only */ }
+            }
+            // Spread `count` cluster times across [startMs,
+            // endMs]: one per slot with a random position inside
+            // its slot, so the count is guaranteed while the
+            // timing still feels irregular. With sparseLater the
+            // slots widen towards the end of the window, so the
+            // chatter thins out as phase B decays.
+            function planClusters(startMs, endMs, count, sparseLater) {
+              var times = [];
+              for (var i = 0; i < count; i++) {
+                var f0, f1;
+                if (sparseLater) {
+                  f0 = Math.pow(i / count, 1.35);
+                  f1 = Math.pow((i + 1) / count, 1.35);
+                } else {
+                  f0 = i / count;
+                  f1 = (i + 1) / count;
+                }
+                var slotStart = startMs + (endMs - startMs) * f0;
+                var slotEnd = startMs + (endMs - startMs) * f1;
+                times.push(slotStart + (slotEnd - slotStart) * (0.2 + Math.random() * 0.6));
+              }
+              return times;
+            }
+            var swapMs = swapAt * 1000;
+            var clusterTimes = [];
+            // Phase A (0 to the swap): 5-8 clusters.
+            clusterTimes = clusterTimes.concat(planClusters(60, swapMs, 5 + Math.floor(Math.random() * 4), false));
+            // Just after the swap: 3-5 clusters.
+            clusterTimes = clusterTimes.concat(planClusters(swapMs + 40, swapMs + 700, 3 + Math.floor(Math.random() * 3), false));
+            // Phase B (rest of the glitch, up to the fade-out): 4-6 clusters, sparser later.
+            clusterTimes = clusterTimes.concat(planClusters(swapMs + 700, totalMs - 500, 4 + Math.floor(Math.random() * 3), true));
+            clusterTimes.forEach(function (ms) {
+              burstTimers.push(setTimeout(flicker, ms));
+            });
+            return {
+              stop: function () {
+                stopped = true;
+                burstTimers.forEach(function (id) { clearTimeout(id); });
+                burstTimers = [];
+                oscs.forEach(function (o) { try { o.stop(); } catch (e) {} });
+                try { master.disconnect(); } catch (e) {}
+              }
+            };
+          } catch (e) { return null; /* sound is decoration; never break the game */ }
+        }
 
         /* ---------------- state ---------------- */
         // Selector grouping: PICROSS_BOARDS is stored as the original
@@ -774,10 +1102,17 @@
         // each board's label. SIZE_GROUPS is ordered by board size;
         // each group's entries are ordered by board number and carry
         // the board's index into PICROSS_BOARDS.
+        // Index of the special "[?]" expand board in PICROSS_BOARDS
+        // (-1 if absent). It is not part of the size/number groups:
+        // the size row carries it as a lone extra chip.
+        var SPECIAL_IDX = -1;
+        PICROSS_BOARDS.forEach(function (b, i) { if (b.special === 'expand') SPECIAL_IDX = i; });
+
         var SIZE_GROUPS = [];
         (function () {
           var byKey = {};
           PICROSS_BOARDS.forEach(function (b, i) {
+            if (b.special) return;
             var m = /^\[(\d+)x(\d+)\] #(\d+)$/.exec(b.label);
             var key = m[1] + 'x' + m[2];
             if (!byKey[key]) {
@@ -798,6 +1133,20 @@
         // within the size's group, one slot per size).
         var sizeIdx = 0;
         var lastNum = SIZE_GROUPS.map(function () { return 0; });
+        // Special [?] board state: specialPhase 0 plays the 8x8
+        // phase1 board (counter shows its 19 mines only — the full
+        // 71 stays hidden until the expansion); clearing it runs
+        // the glitch sequence and switches to phase 1, the full
+        // 16x16. expanding is the input lock while that runs.
+        var specialPhase = 0;
+        var expanding = false;
+        // Temporary dev flag for the "演出テスト" button: true
+        // when phase 2 was reached via that button. Held for the
+        // rest of this board session so a phase-2 clear reached
+        // that way earns no ✓ badge; cleared on reset (and on
+        // freshly selecting a board). To be removed together
+        // with the button when the final board data lands.
+        var specialTestUsed = false;
         var rows, cols, mineTotal;
         var cells = [];        // {mine, open, flag, count, el}
         var started = false;   // mines placed
@@ -833,6 +1182,9 @@
         // detonated cell on a loss, and 5 bits per cell (open,
         // flag, memo value in 2 bits, origin ring) — at most
         // 4 + 90 bytes for a 144-cell board, base64url-encoded.
+        // The special [?] board uses version 2 instead: one extra
+        // header byte carries the phase, and only that phase's
+        // cells are serialised (see encodeSnapshot).
         // A page opened with a #snap= hash renders that position
         // frozen: selectors and controls are hidden (CSS), the
         // board ignores the pointer (CSS), and every mutating
@@ -844,7 +1196,14 @@
         function encodeSnapshot() {
           var boom = -1;
           cells.forEach(function (cell, i) { if (cell.el.classList.contains('boom')) boom = i; });
-          var bytes = [1, picIdx, over ? (won ? 1 : 2) : 0, boom + 1];
+          // Version 2 is only for the special [?] board: the header
+          // gains a phase byte — phase 0 serialises just the 8x8
+          // cells (a phase-1 snapshot carries no 16x16 information
+          // at all), phase 1 the full 256. Normal boards keep the
+          // version 1 format byte-for-byte.
+          var bytes = picIdx === SPECIAL_IDX
+            ? [2, picIdx, over ? (won ? 1 : 2) : 0, boom + 1, specialPhase]
+            : [1, picIdx, over ? (won ? 1 : 2) : 0, boom + 1];
           var cur = 0, used = 0;
           function push(value, n) {
             for (var i = n - 1; i >= 0; i--) {
@@ -870,16 +1229,30 @@
             var bin = atob(s);
             var bytes = [];
             for (var i = 0; i < bin.length; i++) bytes.push(bin.charCodeAt(i));
-            if (bytes.length < 4 || bytes[0] !== 1) return null;
-            if (bytes[1] < 0 || bytes[1] >= PICROSS_BOARDS.length) return null;
-            var b = PICROSS_BOARDS[bytes[1]];
-            var total = b.rows * b.cols;
-            if (bytes.length < 4 + Math.ceil(total * 5 / 8)) return null;
+            if (bytes.length < 4) return null;
+            var headerLen, board, phase;
+            if (bytes[0] === 1) {
+              if (bytes[1] < 0 || bytes[1] >= PICROSS_BOARDS.length) return null;
+              board = PICROSS_BOARDS[bytes[1]];
+              if (board.special) return null;
+              headerLen = 4;
+            } else if (bytes[0] === 2) {
+              // Special [?] board only: header byte 4 is the phase,
+              // and the cells belong to that phase's board alone.
+              if (bytes.length < 5 || bytes[1] !== SPECIAL_IDX) return null;
+              phase = bytes[4];
+              if (phase !== 0 && phase !== 1) return null;
+              var sb = PICROSS_BOARDS[SPECIAL_IDX];
+              board = phase === 0 ? sb.phase1 : sb.full;
+              headerLen = 5;
+            } else return null;
+            var total = board.rows * board.cols;
+            if (bytes.length < headerLen + Math.ceil(total * 5 / 8)) return null;
             var bitPos = 0;
             function read(n) {
               var v = 0;
               for (var i = 0; i < n; i++) {
-                var byte = bytes[4 + Math.floor(bitPos / 8)];
+                var byte = bytes[headerLen + Math.floor(bitPos / 8)];
                 v = (v << 1) | ((byte >> (7 - (bitPos % 8))) & 1);
                 bitPos++;
               }
@@ -889,7 +1262,9 @@
             for (var j = 0; j < total; j++) {
               cellStates.push({ open: read(1) === 1, flag: read(1) === 1, memo: read(2), origin: read(1) === 1 });
             }
-            return { idx: bytes[1], state: bytes[2], boom: bytes[3] - 1, cells: cellStates };
+            var out = { idx: bytes[1], state: bytes[2], boom: bytes[3] - 1, cells: cellStates };
+            if (phase !== undefined) out.phase = phase;
+            return out;
           } catch (e) { return null; }
         }
         (function () {
@@ -900,6 +1275,7 @@
           snapshotData = data;
           snapshotMode = true;
           picIdx = data.idx;
+          if (typeof data.phase === 'number') specialPhase = data.phase;
           SIZE_GROUPS.forEach(function (g, si) {
             g.entries.forEach(function (e, ni) {
               if (e.idx === data.idx) { sizeIdx = si; lastNum[si] = ni; }
@@ -907,6 +1283,23 @@
           });
           document.body.classList.add('snapshot-mode');
         })();
+
+        // The board data currently in play: for the special [?]
+        // board this is phase1 (8x8) or full (16x16) depending on
+        // specialPhase; for every other board, the board itself.
+        function activeBoard() {
+          var b = PICROSS_BOARDS[picIdx];
+          if (b.special === 'expand') return specialPhase === 0 ? b.phase1 : b.full;
+          return b;
+        }
+        // Memo storage key: normal boards share the historical
+        // 'pic'+idx key; the special board keeps a store per phase,
+        // because the two phases index their cells differently
+        // (the phase transition remaps phase 0's marks into the
+        // phase 1 store — see expandToPhase2).
+        function memoKey() {
+          return 'pic' + picIdx + (picIdx === SPECIAL_IDX ? 'p' + specialPhase : '');
+        }
 
         function idx(r, c) { return r * cols + c; }
         function inBoard(r, c) { return r >= 0 && r < rows && c >= 0 && c < cols; }
@@ -925,6 +1318,19 @@
           counterEl.setAttribute('aria-label', '残りの地雷数 ' + n);
         }
         function setFace(kind) {}
+
+        // "演出テスト" button visibility: only on the special
+        // [?] board, only in phase 1, and never in snapshot mode
+        // (whose status-actions row is hidden by CSS anyway).
+        // In phase 2 it is hidden entirely; during the expansion
+        // sequence (or once the phase-1 game is over) it stays
+        // visible but disabled, so it cannot be pressed twice.
+        function updateFxTestBtn() {
+          if (!fxTestBtn) return;
+          var show = !snapshotMode && picIdx === SPECIAL_IDX && specialPhase === 0;
+          fxTestBtn.hidden = !show;
+          fxTestBtn.disabled = !show || expanding || over;
+        }
 
         /* ---------------- board build / reset ---------------- */
         function setPicrossChrome() {
@@ -1198,7 +1604,7 @@
           // Individual hint numbers: fade each number whose run is
           // spent and uniquely pinned down (see determinedRuns) —
           // the rest of the line can still be unresolved.
-          var hb = PICROSS_BOARDS[picIdx];
+          var hb = activeBoard();
           for (var hr = 0; hr < rows; hr++) {
             if (!rowHintEls[hr]) continue;
             var rowStates = [];
@@ -1243,16 +1649,24 @@
         // style, no flood fill), for the initial cells and for every
         // player move alike.
         function newGame(clearMemo) {
-          var b = PICROSS_BOARDS[picIdx];
+          var b = activeBoard();
           rows = b.rows; cols = b.cols; mineTotal = b.mines.length;
           started = true; over = false; won = false;
           flagsUsed = 0; openCount = 0;
           cells = [];
           // Reset (the reset button) wipes this board's memo marks
           // and its origin ring; arriving via the selector keeps them.
-          if (clearMemo) { delete memoStore['pic' + picIdx]; delete memoOriginStore['pic' + picIdx]; }
-          var savedMemos = memoStore['pic' + picIdx] || null;
-          var savedOrigin = memoOriginStore['pic' + picIdx];
+          if (clearMemo) {
+            delete memoStore[memoKey()]; delete memoOriginStore[memoKey()];
+            if (picIdx === SPECIAL_IDX) {
+              // A reset always lands back on phase 1, so both
+              // phases' stores go.
+              delete memoStore['pic' + picIdx + 'p0']; delete memoOriginStore['pic' + picIdx + 'p0'];
+              delete memoStore['pic' + picIdx + 'p1']; delete memoOriginStore['pic' + picIdx + 'p1'];
+            }
+          }
+          var savedMemos = memoStore[memoKey()] || null;
+          var savedOrigin = memoOriginStore[memoKey()];
           boardEl.style.setProperty('--cols', cols);
           boardEl.style.gridTemplateColumns = 'repeat(' + cols + ', 1fr)';
           boardEl.innerHTML = '';
@@ -1338,10 +1752,18 @@
           clearHoverHighlight();
           updateCounter();
           updateHintStates();
+          updateFxTestBtn();
           requestAnimationFrame(syncCellSize);
         }
 
         function syncCellSize() {
+          // Never sample the layout mid-expansion: during the
+          // growth / reveal / glitch the board passes through
+          // transient states, and a value read there would be
+          // written back as the glyph size. The sequence sets
+          // --cellpx from its two sampled pitch endpoints
+          // and syncs once for real when it unlocks.
+          if (expanding) return;
           var first = boardEl.querySelector('.cell');
           if (first) boardEl.style.setProperty('--cellpx', first.getBoundingClientRect().width + 'px');
         }
@@ -1391,13 +1813,13 @@
 
         /* ---------------- memo marks ---------------- */
         function saveMemos() {
-          memoStore['pic' + picIdx] = cells.map(function (cell) { return cell.memo; });
+          memoStore[memoKey()] = cells.map(function (cell) { return cell.memo; });
           var oi = -1;
           for (var i = 0; i < cells.length; i++) {
             if (cells[i].origin && cells[i].memo) { oi = i; break; }
           }
-          if (oi >= 0) memoOriginStore['pic' + picIdx] = oi;
-          else delete memoOriginStore['pic' + picIdx];
+          if (oi >= 0) memoOriginStore[memoKey()] = oi;
+          else delete memoOriginStore[memoKey()];
         }
         // Cycle a hypothesis mark on a closed, unflagged cell.
         // Forward (tap / left click): none -> safe (blue) -> mine
@@ -1453,8 +1875,8 @@
           cells.forEach(function (cell) {
             if (cell.memo || cell.origin) { cell.memo = 0; cell.origin = false; renderCell(cell); changed = true; }
           });
-          delete memoStore['pic' + picIdx];
-          delete memoOriginStore['pic' + picIdx];
+          delete memoStore[memoKey()];
+          delete memoOriginStore[memoKey()];
           if (changed) tick(1200, 0.06);
         });
 
@@ -1549,7 +1971,7 @@
         // chording a number with a misplaced flag.
         function openLine(isRow, lineIdx) {
           if (over || memoMode || snapshotMode) return;
-          var b = PICROSS_BOARDS[picIdx];
+          var b = activeBoard();
           var hints = isRow ? b.rowHints[lineIdx] : b.colHints[lineIdx];
           var len = isRow ? cols : rows;
           var states = [];
@@ -1576,6 +1998,10 @@
 
         function checkWin() {
           if (openCount !== rows * cols - mineTotal) return;
+          // Special [?] board, phase 1: clearing the 8x8 is not a
+          // win — it starts the expansion sequence instead, and
+          // the ✓ badge is earned only by clearing the full 16x16.
+          if (picIdx === SPECIAL_IDX && specialPhase === 0) { startExpansion(); return; }
           over = true; won = true;
           cells.forEach(function (cell) {
             if (cell.mine && !cell.flag) { cell.flag = true; renderCell(cell); }
@@ -1586,9 +2012,826 @@
           sndWin();
           // No time display: the only clear feedback is the ✓ badge
           // on the selector chip; the message area stays empty.
-          clearedBoards['pic' + picIdx] = true;
+          // A phase-2 clear reached via the temporary "演出テスト"
+          // button earns no badge (specialTestUsed).
+          if (!(picIdx === SPECIAL_IDX && specialTestUsed)) {
+            clearedBoards['pic' + picIdx] = true;
+          }
           messageEl.textContent = '';
+          updateFxTestBtn();
           syncSelectors();
+        }
+
+        // Expansion sequence (special [?] board): phase 1 is
+        // cleared — lock every input for the whole ~5.5s timeline
+        // (over blocks all board actions; expanding additionally
+        // blocks reset, the snapshot button, and the selectors,
+        // so no snapshot of the in-between state can be taken).
+        // First, a silent ~0.5s growth phase, split in two:
+        // the DOM is switched to the final 16x16 at once
+        // (expandToPhase2) and presented pre-reveal — area A
+        // keeps its phase-1 counts, "?" cells and hint values,
+        // and the L region's cells and hint lines are masked
+        // invisible — and the final geometry (panel size,
+        // hint chrome sizes, cell pitch) is sampled once from
+        // that free, unpinned, stationary layout. Growth
+        // phase 1 (~0.25s ease-out) moves only the frame: the
+        // panel transitions to its final size while the board
+        // is held at its phase-1 pitch, position and hint
+        // chrome inside it. Growth phase 2 (~0.25s ease-out)
+        // moves only the board: with the frame stationary at
+        // its final size, the pitch, the row-hint column width
+        // and the column-hint height transition to the final
+        // values sampled from the stable layout, so the board
+        // slides into its final position and pitch (monotonic
+        // between the phase-1 and phase-2 pitches, never
+        // below either). Each phase moves exactly one kind of
+        // thing and every measurement is taken from a layout
+        // at rest. When phase 2 lands the geometry is final
+        // for good: the glitch phase and the reveal below only
+        // change content and visibility, never layout. Then the ~5s glitch timeline runs:
+        // 0-2s, high-intensity glitch over the masked board
+        // (only area A visible), and the mine counter — otherwise
+        // the only still element — scrambles through random
+        // digits and mojibake glyphs at high speed under a
+        // strong RGB split. At 2s the reveal (revealSwap)
+        // unmasks the L region, switches area A to the full
+        // board's counts and every hint to the full board's
+        // values, and the mine counter counts up from the
+        // phase-1 remainder to the phase-2 remainder over the
+        // whole remaining ~3s, easing out so it lands exactly
+        // as the glitch converges at 5s. 2-4.5s: the glitch
+        // continues on the 16x16 with a decaying envelope.
+        // 4.5-5s: audio and visuals converge to zero, then
+        // unlock. The same sequence plays for a normal clear
+        // and for the "演出テスト" button (both funnel into
+        // startExpansion).
+        // Temporary dev-only "演出テスト" action (special [?]
+        // board, phase 1 only): set area A (the whole 8x8) to
+        // its solved state — every safe cell open showing its
+        // phase-1 count (the "?" cells show their count too),
+        // every mine flagged, and all area-A memos (and the
+        // origin ring) cleared — then play exactly the normal
+        // clear sequence via startExpansion (glitch, input lock,
+        // growth into the 16x16). specialTestUsed is set first
+        // so the phase-2 clear that may follow earns no ✓.
+        function runFxTest() {
+          if (snapshotMode || expanding || over) return;
+          if (picIdx !== SPECIAL_IDX || specialPhase !== 0) return;
+          specialTestUsed = true;
+          cells.forEach(function (cell) {
+            if (cell.mine) {
+              cell.flag = true;
+              cell.open = false;
+            } else {
+              cell.open = true;
+              cell.flag = false;
+              cell.qmark = false;
+            }
+            cell.memo = 0;
+            cell.origin = false;
+            renderCell(cell);
+          });
+          delete memoStore[memoKey()];
+          delete memoOriginStore[memoKey()];
+          flagsUsed = mineTotal;
+          openCount = rows * cols - mineTotal;
+          updateCounter();
+          updateHintStates();
+          startExpansion();
+        }
+        if (fxTestBtn) fxTestBtn.addEventListener('click', runFxTest);
+
+        function startExpansion() {
+          expanding = true;
+          over = true;
+          clearPress();
+          clearHoverHighlight();
+          updateFxTestBtn();
+
+          var reduced = false;
+          try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+          // Visual scale: reduced motion keeps the swap, the
+          // count-up and the sound, with jitter/flicker/slices
+          // turned almost all the way down.
+          var vScale = reduced ? 0.12 : 1;
+
+          // ---- growth phase (~0.5s, silent, before the glitch) ----
+          // Two split phases, each moving exactly one kind of
+          // thing, with every measurement taken from a layout
+          // at rest:
+          //   1. The phase-1 geometry (pitch, panel size, hint
+          //      chrome sizes) is sampled once, before the DOM
+          //      switch, from the untouched phase-1 layout.
+          //   2. The DOM is switched to the final 16x16
+          //      (expandToPhase2) and masked back to the
+          //      phase-1 presentation (applyPreRevealMask).
+          //      The layout is now the free, unpinned phase-2
+          //      layout, stationary — the final geometry
+          //      (panel size, hint chrome sizes, pitch) is
+          //      sampled once from it. Nothing is measured
+          //      again after this point.
+          //   3. Growth phase 1 (~0.25s ease-out): the board
+          //      is held at the phase-1 geometry (pitch, hint
+          //      chrome and panel size pinned, transitions
+          //      off) and ONLY the panel's width/height
+          //      transition to the final size.
+          //   4. Growth phase 2 (~0.25s ease-out): the panel
+          //      is stationary at its final size and ONLY the
+          //      board moves — pitch, row-hint column width
+          //      and column-hint height transition to the
+          //      final values, so the board slides right/down
+          //      with the growing hint area into its final
+          //      position. The rendered pitch stays monotonic
+          //      between pitch1 and pitch2 the whole time.
+          //   5. Cleanup drops every inline geometry value;
+          //      each equals the natural layout's value, so
+          //      nothing moves, and from here to the end of
+          //      the glitch the geometry is the ordinary
+          //      phase-2 layout, fully fixed. Nothing re-reads
+          //      or recomputes a size mid-sequence
+          //      (syncCellSize is suppressed while expanding),
+          //      and the glyph size --cellpx transitions in
+          //      step with the pitch between the two sampled
+          //      endpoint values. The status actions fade out
+          //      across the same half second (a CSS opacity
+          //      transition) and fade back in when the
+          //      sequence ends.
+          var pitch1 = 46.25;
+          var pitchCellEl = boardEl.querySelector('.cell');
+          if (pitchCellEl) pitch1 = pitchCellEl.getBoundingClientRect().width + 2;
+          // Phase-1 geometry, sampled once here while the
+          // layout is still the untouched phase-1 layout: the
+          // panel's size and the hint chrome's sizes. Growth
+          // phase 1 holds the board at exactly this geometry
+          // inside the expanding frame.
+          var panelRect1 = panelEl.getBoundingClientRect();
+          var rowHintW1 = rowHintsEl.offsetWidth;
+          var colHintH1 = colHintsEl.offsetHeight;
+          // --fxpitch value whose rendered pitch is pitch1:
+          // rendered pitch = (16 * f + 2) / 16 while the width
+          // formula is uncapped, so f = pitch1 - 2/16. Where
+          // the cap binds, the rendered pitch sits at pitch2
+          // from the first frame on — still inside the two
+          // endpoints, still monotonic.
+          var fxStart = pitch1 - 0.125;
+          var flagsBefore = flagsUsed;
+          var savedCount = [], savedQmark = [], savedSatisfied = [];
+          var savedRowDim = [], savedColDim = [];
+          var savedRowHintHTML = [], savedColHintHTML = [];
+          cells.forEach(function (cell) {
+            savedCount.push(cell.count);
+            savedQmark.push(!!cell.qmark);
+            savedSatisfied.push(cell.el.classList.contains('satisfied'));
+          });
+          rowHintEls.forEach(function (el) {
+            savedRowDim.push(el.classList.contains('dimmed'));
+            savedRowHintHTML.push(el.innerHTML);
+          });
+          colHintEls.forEach(function (el) {
+            savedColDim.push(el.classList.contains('dimmed'));
+            savedColHintHTML.push(el.innerHTML);
+          });
+
+          expandToPhase2();
+          // newGame reset the game-over flag; the sequence
+          // owns the board from here on.
+          over = true;
+          var fullRowHintHTML = [], fullColHintHTML = [];
+          rowHintEls.forEach(function (el) { fullRowHintHTML.push(el.innerHTML); });
+          colHintEls.forEach(function (el) { fullColHintHTML.push(el.innerHTML); });
+          applyPreRevealMask();
+          // Final geometry, sampled once from the free,
+          // unpinned phase-2 layout the DOM switch just
+          // produced — nothing is moving yet and nothing is
+          // pinned, so these are exactly the resting phase-2
+          // values: the panel's final size, the final hint
+          // chrome sizes and the final pitch. Nothing is
+          // measured again after this point.
+          var panelRect2 = panelEl.getBoundingClientRect();
+          var rowHintW2 = rowHintsEl.offsetWidth;
+          var colHintH2 = colHintsEl.offsetHeight;
+          var pitch2 = pitch1;
+          var pitchCellEl2 = boardEl.querySelector('.cell');
+          if (pitchCellEl2) pitch2 = pitchCellEl2.getBoundingClientRect().width + 2;
+          if (statusActionsEl) {
+            statusActionsEl.style.transition = 'opacity .5s ease-out';
+            statusActionsEl.style.opacity = '0';
+          }
+          // Growth cleanup: drop the fx classes and every
+          // inline geometry value. Each inline value equals
+          // the natural layout's value at that moment, so
+          // nothing moves; from here to the end of the glitch
+          // the layout is the ordinary phase-2 layout, fully
+          // fixed. No size is synced here — the first real
+          // syncCellSize runs at the unlock.
+          function finishGrowth() {
+            boardWrapEl.classList.remove('fx-anim');
+            boardWrapEl.classList.remove('fx-prep');
+            boardWrapEl.classList.remove('fx-split');
+            boardWrapEl.style.removeProperty('--fxpitch');
+            boardWrapEl.style.removeProperty('--fxroww');
+            boardWrapEl.style.removeProperty('--fxcolh');
+            panelEl.style.removeProperty('width');
+            panelEl.style.removeProperty('height');
+            panelEl.style.removeProperty('overflow');
+            panelEl.style.removeProperty('transition');
+            if (statusActionsEl) statusActionsEl.style.visibility = 'hidden';
+            beginGlitchPhase();
+          }
+          if (reduced) {
+            // No growth transitions: the glyph size goes
+            // straight to its phase-2 endpoint and the glitch
+            // phase starts at once.
+            boardEl.style.setProperty('--cellpx', (pitch2 - 2).toFixed(3) + 'px');
+            setTimeout(finishGrowth, 0);
+          } else {
+            // Hold the board at the phase-1 geometry inside
+            // the final DOM: pitch, row-hint column width and
+            // column-hint height pinned to the phase-1 values
+            // (transitions off), and the panel pinned to its
+            // phase-1 size. The masked L region can overflow
+            // the still-small frame while it grows; it is
+            // invisible, and the panel clips it meanwhile.
+            boardWrapEl.classList.add('fx-prep');
+            boardWrapEl.classList.add('fx-split');
+            boardWrapEl.style.setProperty('--fxpitch', fxStart.toFixed(3) + 'px');
+            boardWrapEl.style.setProperty('--fxroww', rowHintW1.toFixed(3) + 'px');
+            boardWrapEl.style.setProperty('--fxcolh', colHintH1.toFixed(3) + 'px');
+            boardEl.style.setProperty('--cellpx', (pitch1 - 2).toFixed(3) + 'px');
+            panelEl.style.width = panelRect1.width.toFixed(3) + 'px';
+            panelEl.style.height = panelRect1.height.toFixed(3) + 'px';
+            panelEl.style.overflow = 'hidden';
+            void boardWrapEl.offsetWidth;
+            // Growth phase 1 (~0.25s ease-out): ONLY the
+            // frame moves — the panel's width/height
+            // transition to the final size measured above,
+            // while the board keeps its phase-1 pitch,
+            // position and hint chrome.
+            panelEl.style.transition = 'width .25s ease-out, height .25s ease-out';
+            panelEl.style.width = panelRect2.width.toFixed(3) + 'px';
+            panelEl.style.height = panelRect2.height.toFixed(3) + 'px';
+            setTimeout(function () {
+              panelEl.style.transition = '';
+              // Growth phase 2 (~0.25s ease-out): the frame
+              // is now stationary at its final size, and only
+              // the board moves — pitch, row-hint column
+              // width and column-hint height transition to
+              // the final values measured from the stable
+              // layout, so the board slides right/down with
+              // the growing hint area into its final position
+              // as the pitch goes to the phase-2 pitch
+              // (monotonic between pitch1 and pitch2, never
+              // below either endpoint).
+              boardWrapEl.classList.add('fx-anim');
+              boardWrapEl.classList.remove('fx-prep');
+              boardWrapEl.style.setProperty('--fxpitch', '46px');
+              boardWrapEl.style.setProperty('--fxroww', rowHintW2.toFixed(3) + 'px');
+              boardWrapEl.style.setProperty('--fxcolh', colHintH2.toFixed(3) + 'px');
+              boardEl.style.setProperty('--cellpx', (pitch2 - 2).toFixed(3) + 'px');
+              setTimeout(finishGrowth, 250);
+            }, 250);
+          }
+
+          // Pre-reveal presentation of the live 16x16 board:
+          // area A shows the captured phase-1 position (counts,
+          // "?" cells, satisfied fading, hint values and hint
+          // dimming all as they were at the clear), the L
+          // region's cells and hint lines are masked invisible
+          // (their layout boxes stay, so the geometry is the
+          // final one), and the counter keeps showing the
+          // phase-1 remainder until the count-up takes over.
+          function applyPreRevealMask() {
+            var r, c, i;
+            for (r = 0; r < 16; r++) for (c = 0; c < 16; c++) {
+              var cell = cells[r * 16 + c];
+              if (r < 8 && c < 8) {
+                var oi = r * 8 + c;
+                cell.fxFullCount = cell.count;
+                cell.count = savedCount[oi];
+                cell.qmark = savedQmark[oi];
+                renderCell(cell);
+                cell.el.classList.toggle('satisfied', savedSatisfied[oi]);
+              } else {
+                cell.el.classList.add('fx-lmask');
+              }
+            }
+            for (i = 0; i < 16; i++) {
+              var rel = rowHintEls[i], cel = colHintEls[i];
+              if (i < 8) {
+                rel.innerHTML = savedRowHintHTML[i];
+                cel.innerHTML = savedColHintHTML[i];
+                rel.classList.toggle('dimmed', savedRowDim[i]);
+                cel.classList.toggle('dimmed', savedColDim[i]);
+              } else {
+                rel.classList.add('fx-lmask');
+                cel.classList.add('fx-lmask');
+              }
+              // The full-board analysis may have marked hint
+              // lines openable; that affordance does not apply
+              // to the masked presentation (input is locked for
+              // the whole sequence anyway).
+              [rel, cel].forEach(function (el) {
+                el.classList.remove('openable');
+                el.removeAttribute('role');
+                el.removeAttribute('tabindex');
+                el.removeAttribute('aria-label');
+                el.removeAttribute('title');
+              });
+            }
+            counterNumEl.textContent = String(19 - flagsBefore);
+            counterEl.setAttribute('aria-label', '残りの地雷数 ' + (19 - flagsBefore));
+          }
+
+          // The 2s reveal: unmask the L region, switch area A
+          // to the full board's counts (boundary numbers can
+          // grow; "?" cells become numbered) and every hint
+          // line to the full board's values, then recompute the
+          // hint states. Content and visibility only — the
+          // layout has been final since the growth phase.
+          function revealSwap() {
+            var r, c, i;
+            for (r = 0; r < 16; r++) for (c = 0; c < 16; c++) {
+              var cell = cells[r * 16 + c];
+              cell.el.classList.remove('fx-lmask');
+              if (r < 8 && c < 8 && typeof cell.fxFullCount === 'number') {
+                cell.count = cell.fxFullCount;
+                delete cell.fxFullCount;
+                cell.qmark = false;
+                renderCell(cell);
+              }
+            }
+            for (i = 0; i < 16; i++) {
+              rowHintEls[i].classList.remove('fx-lmask');
+              colHintEls[i].classList.remove('fx-lmask');
+              rowHintEls[i].innerHTML = fullRowHintHTML[i];
+              colHintEls[i].innerHTML = fullColHintHTML[i];
+            }
+            updateCounter();
+            updateHintStates();
+          }
+
+          function beginGlitchPhase() {
+          boardWrapEl.classList.add('glitching');
+          counterEl.classList.add('glitching');
+
+          var TOTAL = 5000, SWAP_AT = 2000, COUNT_MS = TOTAL - SWAP_AT;
+          var audio = startGlitchAudio(TOTAL);
+          var t0 = performance.now();
+          var swapped = false;
+
+          // Intensity envelope: phase A rides high (0.65..1,
+          // stepped), the swap re-peaks at 1, phase B decays
+          // towards ~0.1, and the last 0.5s converges to 0.
+          function envelope(t) {
+            if (t < SWAP_AT) return 0.82;
+            if (t < 4500) {
+              var f = (t - SWAP_AT) / 2500;
+              return 0.1 + 0.9 * Math.pow(1 - f, 1.35);
+            }
+            return Math.max(0, 0.1 * (1 - (t - 4500) / 500));
+          }
+
+          // Stepped random look, refreshed on a stepped rAF
+          // clock (~12-15fps) so the motion stutters
+          // (steps()-like) instead of easing, and so the
+          // browser is not asked to repaint at 60fps.
+          var jx = 0, jy = 0, skew = 0, bright = 1;
+          // Framework-ignoring displacement, pooled edition:
+          // shifting whole rows read as physical layers
+          // sliding (daruma-otoshi), so each piece is an
+          // arbitrary pixel rectangle — a thin slice starting
+          // mid-row at any y (4-26px tall), some slices mostly
+          // vertical, rectangular patches (60-140 x 40-100px)
+          // jumping diagonally. Instead of cloning the whole
+          // wrap per piece (256+ cells each, the old freeze),
+          // at most MAX_LAYERS clones are built once here and
+          // reused for the whole sequence: a "spawn" only
+          // rewrites a pooled layer's clip-path / transform /
+          // filter and its expiry. No drop-shadow anywhere on
+          // the layers — the RGB-split impression is the
+          // coloured layers' own transform offset — and
+          // invert / hue shifts apply only to small pieces
+          // (thin slices, small patches) for 60-150ms, only
+          // in phase A and just after the swap, never in the
+          // last second. All layers are destroyed at the end;
+          // the pool is rebuilt after the reveal — flagged at
+          // the reveal and built at the top of the next frame,
+          // once the revealed content is in place — because the
+          // board underneath it changes content there:
+          // rebuilding inside the reveal frame itself cloned
+          // the wrap still masked, so phase-B pieces would
+          // never show the revealed L region. As a
+          // second guard, every spawn re-reads the wrap's live
+          // pixel size, re-syncs the pool to it if it changed,
+          // and computes each clip rectangle against the
+          // current board — 8x8 in phase A, the full 16x16 in
+          // phase B, bottom-right included.
+          var MAX_LAYERS = 3;
+          var layerPool = [];   // {el, until}
+          var poolW = 0, poolH = 0;
+          var poolStale = false;
+          // Perf fallback state: while frame gaps stay over
+          // 50ms the stepped clock slows and the number of
+          // simultaneously live layers drops (see frame()).
+          var activeLayerCap = MAX_LAYERS;
+          var perfTier = 0;
+          var slowStreak = 0;
+          var lastFrameNow = 0;
+          var stepInterval = 72; // ~14fps stepped updates
+          var nextStepAt = 0;
+          function destroyPool() {
+            layerPool.forEach(function (l) { if (l.el.parentNode) l.el.parentNode.removeChild(l.el); });
+            layerPool = [];
+          }
+          function buildPool() {
+            destroyPool();
+            var W = boardWrapEl.offsetWidth, H = boardWrapEl.offsetHeight;
+            if (!W || !H || reduced) return;
+            poolW = W; poolH = H;
+            for (var li = 0; li < MAX_LAYERS; li++) {
+              var clone = boardWrapEl.cloneNode(true);
+              clone.removeAttribute('id');
+              clone.classList.remove('glitching');
+              clone.classList.add('glitch-layer');
+              clone.setAttribute('aria-hidden', 'true');
+              try { clone.inert = true; } catch (e) {}
+              var nested = clone.querySelectorAll('.glitch-layer');
+              for (var ni = nested.length - 1; ni >= 0; ni--) {
+                if (nested[ni].parentNode) nested[ni].parentNode.removeChild(nested[ni]);
+              }
+              var btns = clone.querySelectorAll('button');
+              for (var bi = 0; bi < btns.length; bi++) btns[bi].tabIndex = -1;
+              clone.style.position = 'absolute';
+              clone.style.left = '0';
+              clone.style.top = '0';
+              clone.style.width = W + 'px';
+              clone.style.height = H + 'px';
+              clone.style.margin = '0';
+              clone.style.pointerEvents = 'none';
+              clone.style.zIndex = String(6 + li);
+              clone.style.visibility = 'hidden';
+              clone.style.opacity = '0';
+              boardWrapEl.appendChild(clone);
+              layerPool.push({ el: clone, until: 0 });
+            }
+          }
+          function hideLayer(l) {
+            l.until = 0;
+            l.el.style.visibility = 'hidden';
+            l.el.style.opacity = '0';
+            l.el.style.filter = '';
+          }
+          function clearPieces() {
+            layerPool.forEach(hideLayer);
+          }
+          function showPieceOnLayer(layer, g, now) {
+            // Geometry is read live on every spawn, never from
+            // a size cached when the pool was built: the
+            // rectangle distributes over the whole current
+            // board, and the layer's own box is re-matched to
+            // that size, so pieces reach the bottom-right L
+            // region in phase B just as they cover the whole
+            // 8x8 in phase A.
+            var W = boardWrapEl.offsetWidth, H = boardWrapEl.offsetHeight;
+            if (!W || !H) return;
+            if (layer.el.style.width !== W + 'px') layer.el.style.width = W + 'px';
+            if (layer.el.style.height !== H + 'px') layer.el.style.height = H + 'px';
+            var isPatch = Math.random() < 0.38;
+            var x, y, w, h;
+            if (isPatch) {
+              w = Math.min(W, 60 + Math.random() * 80);
+              h = Math.min(H, 40 + Math.random() * 60);
+              x = Math.random() * Math.max(1, W - w);
+              y = Math.random() * Math.max(1, H - h);
+            } else {
+              x = 0; w = W;
+              h = 4 + Math.random() * 22;
+              y = Math.random() * Math.max(1, H - h);
+            }
+            var dx, dy;
+            if (isPatch) {
+              dx = (4 + Math.random() * 13) * g * (Math.random() < 0.5 ? -1 : 1);
+              dy = (3 + Math.random() * 11) * g * (Math.random() < 0.5 ? -1 : 1);
+            } else if (Math.random() < 0.35) {
+              dx = (Math.random() - 0.5) * 6 * g;
+              dy = (3 + Math.random() * 9) * g * (Math.random() < 0.5 ? -1 : 1);
+            } else {
+              dx = (5 + Math.random() * 22) * g * (Math.random() < 0.5 ? -1 : 1);
+              dy = (Math.random() - 0.5) * 5 * g;
+            }
+            layer.el.style.clipPath = 'inset(' + Math.round(y) + 'px ' + Math.round(W - x - w) + 'px ' +
+              Math.round(H - y - h) + 'px ' + Math.round(x) + 'px)';
+            layer.el.style.transform = 'translate(' + dx.toFixed(1) + 'px,' + dy.toFixed(1) + 'px)';
+            // Colour break only on small pieces, briefly:
+            // a thin slice, or a patch under ~120x70px.
+            var isSmall = !isPatch || (w <= 120 && h <= 70);
+            var coloured = isSmall && (now - t0) < TOTAL - 1000 && Math.random() < 0.38;
+            if (coloured) {
+              layer.el.style.filter = Math.random() < 0.55
+                ? 'invert(1)'
+                : 'hue-rotate(' + Math.round(90 + Math.random() * 180) + 'deg) saturate(1.7)';
+            } else {
+              layer.el.style.filter = '';
+            }
+            layer.el.style.visibility = 'visible';
+            layer.el.style.opacity = '1';
+            layer.until = now + (coloured ? 60 + Math.random() * 90 : 80 + Math.random() * 60);
+          }
+          function stepPieces(g, now) {
+            if (reduced || g < 0.12 || !layerPool.length) { if (g < 0.12) clearPieces(); return; }
+            // Per-spawn assignment, back at the pre-density
+            // level: one piece per spawn, two while the
+            // intensity rides high — never a fresh rectangle
+            // on every live layer at once.
+            var n = g > 0.55 ? 2 : 1;
+            n = Math.min(n, activeLayerCap, layerPool.length);
+            for (var i = 0; i < n; i++) showPieceOnLayer(layerPool[i], g, now);
+            for (var j = n; j < layerPool.length; j++) {
+              if (layerPool[j].until && now > layerPool[j].until) hideLayer(layerPool[j]);
+            }
+          }
+          // Spawn cadence, back at the pre-density level: one
+          // spawn every 70 + (1-g)*190 + rand*70 ms, so spawns
+          // are densest while the envelope rides high and thin
+          // out as it decays. The stepped clock still drives
+          // the board jitter on every tick; only the piece
+          // spawns are gated by this interval.
+          var nextSpawnAt = 0;
+          function spawnPieces(g, now) {
+            if (reduced || !layerPool.length) return;
+            if (g < 0.12) { clearPieces(); return; }
+            // If the wrap's live size no longer matches the
+            // pool's (the reveal changed it), rebuild the pool
+            // against the current board before spawning, so
+            // no piece is ever placed from stale geometry.
+            if (boardWrapEl.offsetWidth !== poolW || boardWrapEl.offsetHeight !== poolH) buildPool();
+            if (now < nextSpawnAt) return;
+            nextSpawnAt = now + 70 + (1 - g) * 190 + Math.random() * 70;
+            stepPieces(g, now);
+          }
+          function expirePieces(now) {
+            for (var i = 0; i < layerPool.length; i++) {
+              var l = layerPool[i];
+              if (l.until && now > l.until) hideLayer(l);
+            }
+          }
+          buildPool();
+
+          // Counter phase-A scramble: until the swap the counter
+          // shows no real number — it cycles at high speed
+          // through fully random strings of digits mixed with
+          // mojibake-style glyphs (symbols and halfwidth
+          // katakana), 2-3 characters long so the counter keeps
+          // roughly its normal width next to the flag icon. At
+          // the swap the count-up below takes the display over,
+          // starting from the phase-1 remainder as before.
+          var scrambleStepAt = -1;
+          var SCRAMBLE_DIGITS = '0123456789';
+          var SCRAMBLE_GLYPHS = '#%&@$?!/\\<>*+=~^▓▒░ﾊﾐﾋｳｼﾅﾓﾆﾜﾂｵﾘｱﾎﾃﾏｹﾒｴｶｷﾑﾕﾗｾﾈｽﾀﾇﾎﾍ';
+          function scrambleText() {
+            var len = Math.random() < 0.6 ? 2 : 3;
+            var s = '', hasDigit = false;
+            for (var i = 0; i < len; i++) {
+              if (Math.random() < 0.5) {
+                s += SCRAMBLE_DIGITS.charAt(Math.floor(Math.random() * SCRAMBLE_DIGITS.length));
+                hasDigit = true;
+              } else {
+                s += SCRAMBLE_GLYPHS.charAt(Math.floor(Math.random() * SCRAMBLE_GLYPHS.length));
+              }
+            }
+            if (!hasDigit) s = SCRAMBLE_DIGITS.charAt(Math.floor(Math.random() * 10)) + s.slice(1);
+            return s;
+          }
+          function stepCounterScramble(now, g) {
+            var interval = reduced ? 150 + Math.random() * 90 : 40 + Math.random() * 40;
+            if (now - scrambleStepAt > interval) {
+              scrambleStepAt = now;
+              counterNumEl.textContent = scrambleText();
+            }
+            // Stronger glitch than the count-up carries: --cg
+            // near full, so the RGB split and the jitter are
+            // unmistakable while the display is scrambled.
+            var cg = Math.min(1, g * 1.2 + 0.1);
+            counterEl.style.setProperty('--cg', cg.toFixed(3));
+            counterNumEl.style.transform = cg > 0.03
+              ? 'translate(' + ((Math.random() - 0.5) * 4 * cg).toFixed(1) + 'px,' + ((Math.random() - 0.5) * 3 * cg).toFixed(1) + 'px)'
+              : '';
+          }
+
+          // Counter count-up state (armed at the swap).
+          var countFrom = 0, countTo = 0, countStart = -1, countVal = 0, countStepAt = -1, countDone = true;
+          function stepCounter(now, g) {
+            if (countDone) return;
+            var el = now - countStart;
+            var p = Math.min(1, el / COUNT_MS);
+            var eased = 1 - Math.pow(1 - p, 3);
+            if (el >= COUNT_MS) {
+              countVal = countTo; countDone = true;
+              counterNumEl.textContent = String(countTo);
+              counterEl.style.setProperty('--cg', '0');
+              counterNumEl.style.transform = '';
+              return;
+            }
+            if (now - countStepAt > 26 + Math.random() * 30) {
+              countStepAt = now;
+              // Ease-out: the value rides a cubic ease-out
+              // curve over COUNT_MS — fast at first, then
+              // decelerating as it nears the target, and the
+              // el >= COUNT_MS branch above lands it exactly
+              // on countTo. The updates still land on irregular
+              // steps (a small random wobble on the curve),
+              // never overshooting and never running backwards.
+              var curveVal = countFrom + (countTo - countFrom) * eased;
+              var next = Math.floor(curveVal + (Math.random() - 0.4) * 1.6);
+              if (next < countVal) next = countVal;
+              if (next > countTo) next = countTo;
+              countVal = next;
+              // Occasionally the digits scramble to a random
+              // number for a single step before resuming — but
+              // only in the first half of the count, and rarer
+              // as it goes: the tail of the count-up reads calm
+              // and simply creeps up to the landing value.
+              if (countVal < countTo && p < 0.5 && Math.random() < 0.14 * (1 - p * 1.6)) {
+                counterNumEl.textContent = String(Math.floor(Math.random() * 100));
+              } else {
+                counterNumEl.textContent = String(countVal);
+              }
+            }
+            // Counter glitch (--cg) tracks the board intensity,
+            // scaled down as the eased value settles, so the
+            // RGB split and jitter calm down towards the 5s
+            // landing instead of snapping off early.
+            var cg = g * (1 - 0.7 * eased);
+            if (countDone) cg = 0;
+            counterEl.style.setProperty('--cg', cg.toFixed(3));
+            counterNumEl.style.transform = cg > 0.03
+              ? 'translate(' + ((Math.random() - 0.5) * 3 * cg).toFixed(1) + 'px,' + ((Math.random() - 0.5) * 2 * cg).toFixed(1) + 'px)'
+              : '';
+          }
+
+          var rafId = 0;
+          function frame(now) {
+            var t = now - t0;
+            // Perf fallback: sustained frame gaps over 50ms
+            // mean the device cannot keep up — step the clock
+            // slower and drop live layers (3 -> 2 -> 1) so the
+            // sequence degrades instead of freezing. Recovery
+            // is not attempted mid-sequence; 5s is short and a
+            // flapping tier would look worse than a steady one.
+            if (lastFrameNow) {
+              var delta = now - lastFrameNow;
+              if (delta > 50) slowStreak++; else if (slowStreak > 0) slowStreak--;
+              if (slowStreak >= 10 && perfTier < 2) {
+                perfTier++;
+                slowStreak = 0;
+                activeLayerCap = Math.max(1, MAX_LAYERS - perfTier);
+                stepInterval = perfTier === 1 ? 95 : 125;
+                for (var fi = activeLayerCap; fi < layerPool.length; fi++) hideLayer(layerPool[fi]);
+              }
+            }
+            lastFrameNow = now;
+            // Deferred pool rebuild from the reveal: by this
+            // frame the revealed content is in place, so the
+            // clones carry the full current board.
+            if (poolStale) { poolStale = false; buildPool(); }
+            if (!swapped && t >= SWAP_AT) {
+              swapped = true;
+              destroyPool();
+              revealSwap();
+              // Do not rebuild the pool in this same frame:
+              // a clone built now would still carry the masked
+              // pre-reveal content, so phase-B pieces would
+              // never show the revealed L region. Flag it
+              // instead; the rebuild runs at the top of the
+              // next frame, against the revealed board (and
+              // spawnPieces re-syncs the pool to the live
+              // size as a further guard).
+              poolStale = true;
+              // Count from the phase-1 remainder (19 - flags) to
+              // the phase-2 remainder (71 - flags after carry-over).
+              countFrom = 19 - flagsBefore;
+              countTo = mineTotal - flagsUsed;
+              countVal = countFrom;
+              countStart = now;
+              countStepAt = now;
+              countDone = countFrom >= countTo;
+              counterNumEl.textContent = String(countFrom);
+            }
+            var g = envelope(t) * vScale;
+            // Stepped drive: DOM writes happen only on step
+            // ticks (~12-15fps at the base interval, slower
+            // under the fallback); bare rAF frames in between
+            // write nothing, they just re-arm.
+            var doStep = now >= nextStepAt;
+            if (doStep) {
+              nextStepAt = now + stepInterval * (0.85 + Math.random() * 0.4) + (1 - g) * 30;
+              var spike = Math.random() < 0.22 ? 1 : 0.55 + Math.random() * 0.45;
+              var gg = g * spike;
+              jx = (Math.random() - 0.5) * 11 * gg;
+              jy = (Math.random() - 0.5) * 7 * gg;
+              skew = (Math.random() - 0.5) * 1.7 * gg;
+              bright = 1 + (Math.random() - 0.5) * 0.16 * gg;
+              boardWrapEl.style.setProperty('--g', gg.toFixed(3));
+              // No drop-shadow: brightness / saturate flicker
+              // only. The RGB-split read comes from the pooled
+              // layers' transform offsets (and the counter's
+              // text-shadow), not from shadow filters.
+              var filter = 'brightness(' + bright.toFixed(3) + ') saturate(' + (1 + 0.35 * gg).toFixed(2) + ')';
+              boardEl.style.filter = filter;
+              colHintsEl.style.filter = filter;
+              rowHintsEl.style.filter = filter;
+              boardWrapEl.style.transform = 'translate(' + jx.toFixed(1) + 'px,' + jy.toFixed(1) + 'px) skewX(' + skew.toFixed(2) + 'deg)';
+              spawnPieces(g, now);
+              if (!swapped) stepCounterScramble(now, g); else stepCounter(now, g);
+            }
+            expirePieces(now);
+            if (t < TOTAL) { rafId = requestAnimationFrame(frame); return; }
+            // ---- converge and unlock ----
+            cancelAnimationFrame(rafId);
+            destroyPool();
+            boardWrapEl.classList.remove('glitching');
+            boardWrapEl.style.transform = '';
+            boardWrapEl.style.removeProperty('--g');
+            boardEl.style.filter = '';
+            colHintsEl.style.filter = '';
+            rowHintsEl.style.filter = '';
+            counterEl.classList.remove('glitching');
+            counterEl.style.removeProperty('--cg');
+            counterNumEl.style.transform = '';
+            if (audio) audio.stop();
+            updateCounter();
+            // Release BOTH locks before anything else: the
+            // sequence set expanding (blocks reset / snapshot /
+            // selectors) and over (blocks every board action)
+            // at its start, and phase 2 is a live, playable
+            // board from here on — leaving `over` set would
+            // keep the finished board silently unclickable
+            // until a reset. No geometry to restore: the board
+            // has been the ordinary live phase-2 layout all
+            // along. With the lock off, the first real
+            // syncCellSize of the sequence runs, then the
+            // status actions fade back in.
+            expanding = false;
+            over = false;
+            syncCellSize();
+            if (statusActionsEl) {
+              statusActionsEl.style.visibility = '';
+              statusActionsEl.style.transition = 'opacity .6s ease';
+              statusActionsEl.style.opacity = '1';
+              setTimeout(function () {
+                statusActionsEl.style.transition = '';
+                statusActionsEl.style.opacity = '';
+              }, 700);
+            }
+            updateFxTestBtn();
+          }
+          rafId = requestAnimationFrame(frame);
+          }
+        }
+
+        // Phase 2 setup: rebuild from the full 16x16 data — its
+        // own givens (numbered/qmark, all in the added L region)
+        // start open, the hints switch to the full board's 16
+        // rows/columns, and the counter switches to 71 mines —
+        // then re-apply the phase-1 position in the top-left 8x8
+        // (area A): opened cells stay open, now showing the full
+        // board's counts (boundary numbers can grow), and flags
+        // stay flagged. Memos and the origin ring are remapped
+        // r*8+c -> r*16+c into the phase-2 memo store before the
+        // rebuild, so the normal restore path picks them up.
+        function expandToPhase2() {
+          var carriedOpen = [];
+          var carriedFlag = [];
+          var r, c, i;
+          for (r = 0; r < 8; r++) for (c = 0; c < 8; c++) {
+            var cell = cells[r * 8 + c];
+            carriedOpen.push(!!cell.open);
+            carriedFlag.push(!!cell.flag && !cell.open);
+          }
+          var key1 = 'pic' + SPECIAL_IDX + 'p1';
+          var newMemos = [];
+          for (i = 0; i < 256; i++) newMemos.push(0);
+          var newOrigin = -1;
+          for (r = 0; r < 8; r++) for (c = 0; c < 8; c++) {
+            var oc = cells[r * 8 + c];
+            if (oc.memo && !oc.open && !oc.flag) newMemos[r * 16 + c] = oc.memo;
+            if (oc.origin && oc.memo) newOrigin = r * 16 + c;
+          }
+          memoStore[key1] = newMemos;
+          if (newOrigin >= 0) memoOriginStore[key1] = newOrigin;
+          else delete memoOriginStore[key1];
+          specialPhase = 1;
+          newGame(false);
+          for (r = 0; r < 8; r++) for (c = 0; c < 8; c++) {
+            var ncell = cells[r * 16 + c];
+            var oi = r * 8 + c;
+            if (carriedOpen[oi] && !ncell.open) { ncell.open = true; openCount++; }
+            if (carriedFlag[oi] && !ncell.open && !ncell.flag) { ncell.flag = true; flagsUsed++; }
+            renderCell(ncell);
+          }
+          updateCounter();
+          updateHintStates();
         }
 
         function loseGame(r, c) {
@@ -1604,6 +2847,7 @@
           });
           var hit = cells[idx(r, c)];
           hit.el.classList.add('boom');
+          updateFxTestBtn();
           sndBoom();
           if (navigator.vibrate) navigator.vibrate(120);
           // No readout on a loss either: the exploded cell and the
@@ -1731,7 +2975,13 @@
           if (e.key === 'f' || e.key === 'F') { if (memoMode) return; e.preventDefault(); toggleFlag(pos.r, pos.c); }
         });
 
-        resetBtn.addEventListener('click', function () { newGame(true); });
+        resetBtn.addEventListener('click', function () {
+          if (expanding) return;
+          // Reset always returns the special board to phase 1,
+          // and releases the "演出テスト" flag.
+          if (picIdx === SPECIAL_IDX) { specialPhase = 0; specialTestUsed = false; }
+          newGame(true);
+        });
 
         // Open the current position as a frozen, read-only copy in
         // a new tab. Purely outbound: the live board is untouched,
@@ -1766,6 +3016,9 @@
           snapFallbackEl.hidden = false;
         }
         snapBtn.addEventListener('click', function () {
+          // No snapshot mid-expansion: the position is between
+          // phases and belongs to neither serialisation.
+          if (expanding) return;
           var url = buildSnapshotUrl();
           var win = null;
           try { win = window.open(url, '_blank'); } catch (e) { win = null; }
@@ -1847,7 +3100,10 @@
           btn.type = 'button';
           btn.textContent = g.label;
           btn.addEventListener('click', function () {
+            if (expanding) return;
             sndReveal();
+            numSegEl.hidden = false;
+            specialTestUsed = false;
             sizeIdx = si;
             picIdx = SIZE_GROUPS[si].entries[lastNum[si]].idx;
             buildNumSeg();
@@ -1856,6 +3112,24 @@
           });
           sizeSegEl.appendChild(btn);
         });
+        // Special [?] board: a lone extra chip on the size row.
+        // It has no number row — selecting it starts the board
+        // (phase 1) at once, and the number row hides while it is
+        // the selected board.
+        var specialBtn = document.createElement('button');
+        specialBtn.type = 'button';
+        specialBtn.textContent = '[?]';
+        specialBtn.addEventListener('click', function () {
+          if (expanding) return;
+          sndReveal();
+          specialPhase = 0;
+          specialTestUsed = false;
+          picIdx = SPECIAL_IDX;
+          numSegEl.hidden = true;
+          syncSelectors();
+          newGame();
+        });
+        sizeSegEl.appendChild(specialBtn);
         function buildNumSeg() {
           numSegEl.innerHTML = '';
           SIZE_GROUPS[sizeIdx].entries.forEach(function (e, ni) {
@@ -1863,7 +3137,9 @@
             btn.type = 'button';
             btn.textContent = '#' + e.num;
             btn.addEventListener('click', function () {
+              if (expanding) return;
               sndReveal();
+              specialTestUsed = false;
               lastNum[sizeIdx] = ni;
               picIdx = e.idx;
               syncSelectors();
@@ -1874,7 +3150,11 @@
         }
         function syncSelectors() {
           Array.prototype.forEach.call(sizeSegEl.children, function (b, i) {
-            b.setAttribute('aria-pressed', i === sizeIdx ? 'true' : 'false');
+            // The [?] chip is the last child; it is synced by
+            // picIdx below, and while it is the selected board
+            // no size chip may stay pressed.
+            if (b === specialBtn) return;
+            b.setAttribute('aria-pressed', (picIdx !== SPECIAL_IDX && i === sizeIdx) ? 'true' : 'false');
           });
           Array.prototype.forEach.call(numSegEl.children, function (b, ni) {
             var e = SIZE_GROUPS[sizeIdx].entries[ni];
@@ -1892,6 +3172,22 @@
             }
             b.setAttribute('aria-pressed', e.idx === picIdx ? 'true' : 'false');
           });
+          // The [?] chip rides the same cleared-badge mechanism as
+          // the number chips; its ✓ means the full 16x16 was
+          // cleared (phase 1 alone never sets it).
+          specialBtn.textContent = '[?]';
+          if (clearedBoards['pic' + SPECIAL_IDX]) {
+            var sbadge = document.createElement('span');
+            sbadge.className = 'clear-badge';
+            sbadge.textContent = '✓';
+            sbadge.setAttribute('aria-hidden', 'true');
+            specialBtn.appendChild(sbadge);
+            specialBtn.setAttribute('aria-label', '[?] クリア済み');
+          } else {
+            specialBtn.removeAttribute('aria-label');
+          }
+          specialBtn.setAttribute('aria-pressed', picIdx === SPECIAL_IDX ? 'true' : 'false');
+          updateFxTestBtn();
         }
         buildNumSeg();
         syncSelectors();

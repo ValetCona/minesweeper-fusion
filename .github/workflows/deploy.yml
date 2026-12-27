@@ -1,15 +1,3 @@
-# Workflow for ValetCona/minesweeper-fusion.
-# Muse cannot write .github/workflows/* — add this file manually as
-# .github/workflows/deploy.yml (same procedure as ff14-macro).
-#
-# Required repository variables (Settings > Secrets and variables > Actions > Variables):
-#   AWS_ROLE_ARN      - OIDC role assumed from the main branch
-#   CF_DISTRIBUTION_ID - CloudFront distribution serving web.vcona.net
-#
-# The role needs: s3:PutObject / s3:DeleteObject / s3:ListBucket on
-# bucket public-web-nfcona (prefix minesweeper-fusion/) and
-# cloudfront:CreateInvalidation on the distribution.
-
 name: deploy
 
 on:
@@ -33,7 +21,7 @@ jobs:
 
       - name: Upload index.html
         run: |
-          aws s3 cp index.html "s3://public-web-nfcona/minesweeper-fusion/index.html" \
+          aws s3 cp index.html "s3://${{ vars.S3_BUCKET }}/minesweeper-fusion/index.html" \
             --content-type "text/html; charset=utf-8" \
             --cache-control "no-cache"
 

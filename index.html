@@ -289,7 +289,16 @@
            its cells to fit instead of overflowing the panel on desktop. */
         width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px));
         margin: 0 auto;
-        touch-action: manipulation;
+        /* touch-action: none, not manipulation: with manipulation
+           the browser keeps the gesture for itself (scroll /
+           zoom), and on Android webviews it takes the pointer
+           stream away mid-press (pointercancel), so a held
+           finger never survives long enough to fire the
+           long-press. none hands every touch on the board to
+           the pointer handlers for the whole press. The page
+           can still be scrolled from anywhere outside the
+           board. */
+        touch-action: none;
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
@@ -320,6 +329,14 @@
         line-height: 1;
         border-radius: 0;
         position: relative;
+        /* The cell is the actual touch target, so it carries
+           the same gesture hand-off as the board (see #board):
+           no browser scroll/zoom takeover, no long-press
+           callout or selection while a finger is held on it. */
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
       }
       .cell:hover:not(.open):not(.flagged) { background: var(--cell-hover); }
       .cell.hover-neighbor { background: var(--cell-hover); }
@@ -2793,6 +2810,12 @@
         }
 
         boardEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+        // Same suppression on the whole wrap (hint areas and the
+        // gaps between cells included): an Android long-press
+        // raises contextmenu at ~500ms wherever the finger sits,
+        // and an unsuppressed menu would swallow the press before
+        // the long-press action lands.
+        boardWrapEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
 
         // Hover highlight (PC): hovering a cell highlights its row and
         // column Picross hints; hovering an opened number also highlights
@@ -2843,15 +2866,30 @@
         // pointerup), and if a long-press already fired, the click
         // that follows is swallowed so the colour never cycles.
         var lpTimer = null, lpFired = false, lpPos = null;
+        var lpStartX = 0, lpStartY = 0, lpPointerId = null;
         boardEl.addEventListener('pointerdown', function (e) {
           var isMouse = e.pointerType === 'mouse';
+          lpFired = false;
           if (isMouse && !memoMode) return;
           if (isMouse && e.button !== 0) return; // right-click: reverse cycle, handled on pointerdown above
-          lpFired = false;
           lpPos = cellFromEvent(e);
           if (!lpPos) return;
+          lpStartX = e.clientX; lpStartY = e.clientY;
+          lpPointerId = e.pointerId;
+          // Keep this press's pointer events flowing to the cell
+          // even if the finger drifts a few pixels: without
+          // capture, leaving the cell mid-press can end the
+          // stream (pointerleave / lostpointercapture) before
+          // the timer fires. Best-effort — the timer logic below
+          // stands on its own if capture is unavailable.
+          try {
+            var lpCell = cells[idx(lpPos.r, lpPos.c)];
+            if (lpCell && lpCell.el && lpCell.el.setPointerCapture) lpCell.el.setPointerCapture(e.pointerId);
+          } catch (err) { /* capture is an aid, not a requirement */ }
           if (!memoMode) showPress(lpPos.r, lpPos.c);
+          cancelLP();
           lpTimer = setTimeout(function () {
+            lpTimer = null;
             lpFired = true;
             clearPress();
             if (memoMode) toggleMemoOrigin(lpPos.r, lpPos.c);
@@ -2863,9 +2901,21 @@
         boardEl.addEventListener('pointerup', cancelLP);
         boardEl.addEventListener('pointercancel', cancelLP);
         boardEl.addEventListener('pointerleave', cancelLP);
+        window.addEventListener('pointerup', cancelLP);
+        window.addEventListener('pointercancel', cancelLP);
+        // A held finger is never perfectly still: Android touch
+        // panels report a stream of pointermove events with a
+        // pixel or two of jitter, so cancelling on ANY move (the
+        // old behaviour) killed the timer within milliseconds
+        // and no long-press ever fired on touch devices. Only a
+        // real drag — more than 12px from where the press
+        // started — cancels; jitter inside that radius is the
+        // press simply being held.
         boardEl.addEventListener('pointermove', function (e) {
-          if (e.pointerType === 'mouse') return;
-          cancelLP();
+          if (!lpTimer) return;
+          if (lpPointerId !== null && e.pointerId !== lpPointerId) return;
+          var dx = e.clientX - lpStartX, dy = e.clientY - lpStartY;
+          if (dx * dx + dy * dy > 12 * 12) cancelLP();
         });
 
         boardEl.addEventListener('click', function (e) {

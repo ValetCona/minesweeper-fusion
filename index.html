@@ -187,27 +187,6 @@
       .reset-btn svg { width: 19px; height: 19px; display: block; pointer-events: none; }
       .reset-btn[hidden] { display: none; }
       .status-actions { display: flex; align-items: center; gap: 8px; }
-      /* Temporary dev-only "演出テスト" button (special [?] board,
-         phase 1 only): a text pill in the same control row as the
-         snapshot / reset buttons. Hidden in every other state. */
-      .fx-test-btn {
-        height: 36px; min-height: 36px;
-        padding: 0 12px;
-        border-radius: 999px;
-        border: 1px solid var(--line);
-        background: var(--btn-face);
-        color: var(--ink);
-        font: inherit;
-        font-weight: 700;
-        font-size: 13px;
-        cursor: pointer;
-        white-space: nowrap;
-        flex: none;
-      }
-      .fx-test-btn:hover:not(:disabled) { background: var(--well); }
-      .fx-test-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-      .fx-test-btn:disabled { opacity: .45; cursor: default; }
-      .fx-test-btn[hidden] { display: none; }
       /* Read-only snapshot view (opened with a #snap= hash): the
          selectors and every control are hidden, and the board
          ignores the pointer entirely — the frozen state is only
@@ -692,7 +671,6 @@
             <span class="mc-num" id="mineCounterNum">7</span>
           </div>
           <div class="status-actions">
-            <button type="button" class="fx-test-btn" id="fxTestBtn" hidden>演出テスト</button>
             <button type="button" class="reset-btn" id="memoEraseBtn" aria-label="メモをすべて消す" title="メモをすべて消す" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             </button>
@@ -896,7 +874,6 @@
         var memoBtn = document.getElementById('memoBtn');
         var memoEraseBtn = document.getElementById('memoEraseBtn');
         var snapBtn = document.getElementById('snapBtn');
-        var fxTestBtn = document.getElementById('fxTestBtn');
         var statusActionsEl = document.querySelector('.status-actions');
         var panelEl = document.querySelector('.panel');
         var messageEl = document.getElementById('message');
@@ -1140,13 +1117,6 @@
         // 16x16. expanding is the input lock while that runs.
         var specialPhase = 0;
         var expanding = false;
-        // Temporary dev flag for the "演出テスト" button: true
-        // when phase 2 was reached via that button. Held for the
-        // rest of this board session so a phase-2 clear reached
-        // that way earns no ✓ badge; cleared on reset (and on
-        // freshly selecting a board). To be removed together
-        // with the button when the final board data lands.
-        var specialTestUsed = false;
         var rows, cols, mineTotal;
         var cells = [];        // {mine, open, flag, count, el}
         var started = false;   // mines placed
@@ -1318,19 +1288,6 @@
           counterEl.setAttribute('aria-label', '残りの地雷数 ' + n);
         }
         function setFace(kind) {}
-
-        // "演出テスト" button visibility: only on the special
-        // [?] board, only in phase 1, and never in snapshot mode
-        // (whose status-actions row is hidden by CSS anyway).
-        // In phase 2 it is hidden entirely; during the expansion
-        // sequence (or once the phase-1 game is over) it stays
-        // visible but disabled, so it cannot be pressed twice.
-        function updateFxTestBtn() {
-          if (!fxTestBtn) return;
-          var show = !snapshotMode && picIdx === SPECIAL_IDX && specialPhase === 0;
-          fxTestBtn.hidden = !show;
-          fxTestBtn.disabled = !show || expanding || over;
-        }
 
         /* ---------------- board build / reset ---------------- */
         function setPicrossChrome() {
@@ -1752,7 +1709,6 @@
           clearHoverHighlight();
           updateCounter();
           updateHintStates();
-          updateFxTestBtn();
           requestAnimationFrame(syncCellSize);
         }
 
@@ -2012,13 +1968,8 @@
           sndWin();
           // No time display: the only clear feedback is the ✓ badge
           // on the selector chip; the message area stays empty.
-          // A phase-2 clear reached via the temporary "演出テスト"
-          // button earns no badge (specialTestUsed).
-          if (!(picIdx === SPECIAL_IDX && specialTestUsed)) {
-            clearedBoards['pic' + picIdx] = true;
-          }
+          clearedBoards['pic' + picIdx] = true;
           messageEl.textContent = '';
-          updateFxTestBtn();
           syncSelectors();
         }
 
@@ -2063,51 +2014,12 @@
         // as the glitch converges at 5s. 2-4.5s: the glitch
         // continues on the 16x16 with a decaying envelope.
         // 4.5-5s: audio and visuals converge to zero, then
-        // unlock. The same sequence plays for a normal clear
-        // and for the "演出テスト" button (both funnel into
-        // startExpansion).
-        // Temporary dev-only "演出テスト" action (special [?]
-        // board, phase 1 only): set area A (the whole 8x8) to
-        // its solved state — every safe cell open showing its
-        // phase-1 count (the "?" cells show their count too),
-        // every mine flagged, and all area-A memos (and the
-        // origin ring) cleared — then play exactly the normal
-        // clear sequence via startExpansion (glitch, input lock,
-        // growth into the 16x16). specialTestUsed is set first
-        // so the phase-2 clear that may follow earns no ✓.
-        function runFxTest() {
-          if (snapshotMode || expanding || over) return;
-          if (picIdx !== SPECIAL_IDX || specialPhase !== 0) return;
-          specialTestUsed = true;
-          cells.forEach(function (cell) {
-            if (cell.mine) {
-              cell.flag = true;
-              cell.open = false;
-            } else {
-              cell.open = true;
-              cell.flag = false;
-              cell.qmark = false;
-            }
-            cell.memo = 0;
-            cell.origin = false;
-            renderCell(cell);
-          });
-          delete memoStore[memoKey()];
-          delete memoOriginStore[memoKey()];
-          flagsUsed = mineTotal;
-          openCount = rows * cols - mineTotal;
-          updateCounter();
-          updateHintStates();
-          startExpansion();
-        }
-        if (fxTestBtn) fxTestBtn.addEventListener('click', runFxTest);
-
+        // unlock.
         function startExpansion() {
           expanding = true;
           over = true;
           clearPress();
           clearHoverHighlight();
-          updateFxTestBtn();
 
           var reduced = false;
           try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
@@ -2784,7 +2696,6 @@
                 statusActionsEl.style.opacity = '';
               }, 700);
             }
-            updateFxTestBtn();
           }
           rafId = requestAnimationFrame(frame);
           }
@@ -2847,7 +2758,6 @@
           });
           var hit = cells[idx(r, c)];
           hit.el.classList.add('boom');
-          updateFxTestBtn();
           sndBoom();
           if (navigator.vibrate) navigator.vibrate(120);
           // No readout on a loss either: the exploded cell and the
@@ -2977,9 +2887,8 @@
 
         resetBtn.addEventListener('click', function () {
           if (expanding) return;
-          // Reset always returns the special board to phase 1,
-          // and releases the "演出テスト" flag.
-          if (picIdx === SPECIAL_IDX) { specialPhase = 0; specialTestUsed = false; }
+          // Reset always returns the special board to phase 1.
+          if (picIdx === SPECIAL_IDX) { specialPhase = 0; }
           newGame(true);
         });
 
@@ -3103,7 +3012,6 @@
             if (expanding) return;
             sndReveal();
             numSegEl.hidden = false;
-            specialTestUsed = false;
             sizeIdx = si;
             picIdx = SIZE_GROUPS[si].entries[lastNum[si]].idx;
             buildNumSeg();
@@ -3123,7 +3031,6 @@
           if (expanding) return;
           sndReveal();
           specialPhase = 0;
-          specialTestUsed = false;
           picIdx = SPECIAL_IDX;
           numSegEl.hidden = true;
           syncSelectors();
@@ -3139,8 +3046,7 @@
             btn.addEventListener('click', function () {
               if (expanding) return;
               sndReveal();
-              specialTestUsed = false;
-              lastNum[sizeIdx] = ni;
+                lastNum[sizeIdx] = ni;
               picIdx = e.idx;
               syncSelectors();
               newGame();
@@ -3187,7 +3093,6 @@
             specialBtn.removeAttribute('aria-label');
           }
           specialBtn.setAttribute('aria-pressed', picIdx === SPECIAL_IDX ? 'true' : 'false');
-          updateFxTestBtn();
         }
         buildNumSeg();
         syncSelectors();

@@ -349,6 +349,13 @@
         cursor: default;
       }
       .cell.open.num { cursor: pointer; }
+      /* Hint-hover line highlight: hovering a row/column Picross
+         hint washes the whole board line it describes, in the same
+         tone as the neighbour hover wash. Placed after .cell.open
+         so already-open cells in the line light up too; the memo
+         washes further down still win on memo cells, exactly as
+         they do over .hover-neighbor. */
+      .cell.hover-line { background: var(--cell-hover); }
       .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; }
       .cell svg { width: 78%; height: 78%; display: block; pointer-events: none; }
       .cell .glyph { pointer-events: none; }
@@ -1325,13 +1332,36 @@
         // shows while clicking), and the hovered cell's row + column
         // Picross hints are highlighted so the eye can follow the line.
         var hoverNeighborEls = [];
+        var hoverLineEls = [];
         var hoverR = null;
         var hoverC = null;
         function clearHoverVisual() {
           hoverNeighborEls.forEach(function (el) { el.classList.remove('hover-neighbor'); });
           hoverNeighborEls = [];
+          hoverLineEls.forEach(function (el) { el.classList.remove('hover-line'); });
+          hoverLineEls = [];
           rowHintEls.forEach(function (el) { el.classList.remove('focused'); });
           colHintEls.forEach(function (el) { el.classList.remove('focused'); });
+        }
+        // Reverse direction of the cell hover above: hovering a
+        // Picross hint lights up the whole board line it describes —
+        // a row hint washes that row only, a column hint that column
+        // only — with the same faint wash, and the hint itself takes
+        // the focused wash. Purely visual: it never touches the
+        // hints' click-to-open handling.
+        function applyHintLineHighlight(isRow, i) {
+          clearHoverVisual();
+          hoverR = null; hoverC = null;
+          var hintEl = isRow ? rowHintEls[i] : colHintEls[i];
+          if (hintEl) hintEl.classList.add('focused');
+          var n = isRow ? cols : rows;
+          for (var k = 0; k < n; k++) {
+            var cell = cells[isRow ? idx(i, k) : idx(k, i)];
+            if (cell && cell.el) {
+              cell.el.classList.add('hover-line');
+              hoverLineEls.push(cell.el);
+            }
+          }
         }
         function applyHoverHighlight(r, c) {
           clearHoverVisual();
@@ -1683,6 +1713,12 @@
             d.addEventListener('keydown', function (e) {
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLine(false, ci); }
             });
+            d.addEventListener('pointerenter', function (e) {
+              if (memoMode || snapshotMode) return;
+              if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+              applyHintLineHighlight(false, ci);
+            });
+            d.addEventListener('pointerleave', function () { clearHoverVisual(); });
             colHintsEl.appendChild(d);
             colHintEls.push(d);
           });
@@ -1694,6 +1730,12 @@
             d.addEventListener('keydown', function (e) {
               if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openLine(true, ri); }
             });
+            d.addEventListener('pointerenter', function (e) {
+              if (memoMode || snapshotMode) return;
+              if (e.pointerType && e.pointerType !== 'mouse' && e.pointerType !== 'pen') return;
+              applyHintLineHighlight(true, ri);
+            });
+            d.addEventListener('pointerleave', function () { clearHoverVisual(); });
             rowHintsEl.appendChild(d);
             rowHintEls.push(d);
           });

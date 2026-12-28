@@ -1762,6 +1762,31 @@
           b.qmark.forEach(function (i) {
             cells[i].qmark = true; cells[i].open = true; openCount++; renderCell(cells[i]);
           });
+          // Special [?] board, phase 2: area A's phase-1 "?"
+          // givens stay "?" cells for the whole game. They are
+          // not in full's own qmark list (which covers only the
+          // added L region), so derive them from phase1's qmark
+          // list, remapped from the 8x8 indexing to the 16x16
+          // one. Only the flag is set here — the cells are
+          // opened by the phase-1 carry-over (live expansion)
+          // or by the saved state (read-only snapshot, whose
+          // format is unchanged and carries no qmark bit), and
+          // renderCell then shows "?" with the usual qmark
+          // handling (count hidden, excluded from the
+          // number-dependent processing). Every other area-A
+          // cell — numbered givens and cells the player opened
+          // in phase 1 alike — keeps the full board's count.
+          if (picIdx === SPECIAL_IDX && specialPhase === 1) {
+            var sbA = PICROSS_BOARDS[SPECIAL_IDX];
+            sbA.phase1.qmark.forEach(function (qi) {
+              var qr = Math.floor(qi / sbA.phase1.cols), qc = qi % sbA.phase1.cols;
+              var fi = qr * cols + qc;
+              if (fi >= 0 && fi < cells.length && !cells[fi].mine) {
+                cells[fi].qmark = true;
+                if (cells[fi].open) renderCell(cells[fi]);
+              }
+            });
+          }
           // Restore this board's memo marks (kept per board for the
           // session). Marks only ever sit on closed, unflagged cells.
           if (savedMemos) {
@@ -2403,10 +2428,13 @@
 
           // The 2s reveal: unmask the L region, switch area A
           // to the full board's counts (boundary numbers can
-          // grow; "?" cells become numbered) and every hint
-          // line to the full board's values, then recompute the
-          // hint states. Content and visibility only — the
-          // layout has been final since the growth phase.
+          // grow) and every hint line to the full board's
+          // values, then recompute the hint states. Area-A
+          // cells that were "?" givens in phase 1 stay "?"
+          // cells (savedQmark, edge cells included); all other
+          // area-A cells show their full-board count. Content
+          // and visibility only — the layout has been final
+          // since the growth phase.
           function revealSwap() {
             var r, c, i;
             for (r = 0; r < 16; r++) for (c = 0; c < 16; c++) {
@@ -2415,7 +2443,7 @@
               if (r < 8 && c < 8 && typeof cell.fxFullCount === 'number') {
                 cell.count = cell.fxFullCount;
                 delete cell.fxFullCount;
-                cell.qmark = false;
+                cell.qmark = savedQmark[r * 8 + c];
                 renderCell(cell);
               }
             }
@@ -2853,8 +2881,10 @@
         // rows/columns, and the counter switches to 71 mines —
         // then re-apply the phase-1 position in the top-left 8x8
         // (area A): opened cells stay open, now showing the full
-        // board's counts (boundary numbers can grow), and flags
-        // stay flagged. Memos and the origin ring are remapped
+        // board's counts (boundary numbers can grow) — except
+        // the phase-1 "?" givens, which stay "?" cells (see the
+        // phase-2 qmark derivation in newGame) — and flags stay
+        // flagged. Memos and the origin ring are remapped
         // r*8+c -> r*16+c into the phase-2 memo store before the
         // rebuild, so the normal restore path picks them up.
         function expandToPhase2() {

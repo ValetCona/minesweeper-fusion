@@ -350,9 +350,10 @@
       }
       .cell.open.num { cursor: pointer; }
       /* Hint-hover line highlight: hovering a row/column Picross
-         hint washes the whole board line it describes, in the same
-         tone as the neighbour hover wash. Placed after .cell.open
-         so already-open cells in the line light up too; the memo
+         hint washes the still-closed cells of the board line it
+         describes, in the same tone as the neighbour hover wash
+         (JS adds the class only to unopened cells — flagged ones
+         included — so open cells keep their open face). The memo
          washes further down still win on memo cells, exactly as
          they do over .hover-neighbor. */
       .cell.hover-line { background: var(--cell-hover); }
@@ -1354,11 +1355,12 @@
           colHintEls.forEach(function (el) { el.classList.remove('focused'); });
         }
         // Reverse direction of the cell hover above: hovering a
-        // Picross hint lights up the whole board line it describes —
-        // a row hint washes that row only, a column hint that column
-        // only — with the same faint wash, and the hint itself takes
-        // the focused wash. Purely visual: it never touches the
-        // hints' click-to-open handling.
+        // Picross hint lights up the still-closed cells of the board
+        // line it describes — a row hint washes that row only, a
+        // column hint that column only — with the same faint wash,
+        // and the hint itself takes the focused wash. Already-open
+        // cells in the line keep their open face. Purely visual: it
+        // never touches the hints' click-to-open handling.
         function applyHintLineHighlight(isRow, i) {
           clearHoverVisual();
           hoverR = null; hoverC = null;
@@ -1367,7 +1369,10 @@
           var n = isRow ? cols : rows;
           for (var k = 0; k < n; k++) {
             var cell = cells[isRow ? idx(i, k) : idx(k, i)];
-            if (cell && cell.el) {
+            // Only still-closed cells wash: an already-open cell
+            // keeps its open face (flagged cells are closed, so
+            // they wash like any other unopened cell).
+            if (cell && cell.el && !cell.open) {
               cell.el.classList.add('hover-line');
               hoverLineEls.push(cell.el);
             }

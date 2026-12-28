@@ -1141,6 +1141,16 @@
         // 16x16. expanding is the input lock while that runs.
         var specialPhase = 0;
         var expanding = false;
+        // Clear sequence (all boards, unified): the moment the
+        // clear condition is met, the remaining mines are
+        // auto-flagged and the board locks (clearing) for a
+        // short beat (~0.8s after the flags) before the clear
+        // is finalized — the ✓ badge on normal boards and
+        // phase 2 of [?], or the expansion sequence on [?]
+        // phase 1. clearTimer chains the flag stagger and the
+        // beat; newGame cancels it defensively.
+        var clearing = false;
+        var clearTimer = null;
         var rows, cols, mineTotal;
         var cells = [];        // {mine, open, flag, count, el}
         var started = false;   // mines placed
@@ -1655,6 +1665,8 @@
         function newGame(clearMemo) {
           var b = activeBoard();
           rows = b.rows; cols = b.cols; mineTotal = b.mines.length;
+          if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
+          clearing = false;
           started = true; over = false; won = false;
           flagsUsed = 0; openCount = 0;
           cells = [];
@@ -2012,16 +2024,86 @@
         }
 
         function checkWin() {
+          if (over || clearing) return;
           if (openCount !== rows * cols - mineTotal) return;
+          beginClearSequence();
+        }
+
+        // Unified clear sequence for every board (normal boards,
+        // [?] phase 1 and phase 2 alike). The clear condition
+        // itself is unchanged — every non-mine cell is open.
+        // The instant it is met:
+        //   1. The board locks: over blocks every cell action at
+        //      once, and clearing additionally blocks reset, the
+        //      selectors and the snapshot button until the clear
+        //      is finalized (see their handlers).
+        //   2. Every mine not yet flagged is auto-flagged, one
+        //      after another in reading order over ~0.4s at
+        //      most (all at once under reduced motion). A memo
+        //      mark on a mine cell is replaced by the flag. The
+        //      counter lands on 0.
+        //   3. After a short beat (~0.8s) the clear is finalized
+        //      by finalizeClear: the ✓ confirmation on normal
+        //      boards and [?] phase 2, or the expansion sequence
+        //      on [?] phase 1.
+        // Snapshots never reach here: snapshot mode blocks every
+        // mutating action long before checkWin could run.
+        function beginClearSequence() {
+          clearing = true;
+          over = true;
+          clearPress();
+          clearHoverHighlight();
+          var isPhase1 = (picIdx === SPECIAL_IDX && specialPhase === 0);
+          var toFlag = [];
+          cells.forEach(function (cell) {
+            if (cell.mine && !cell.flag) toFlag.push(cell);
+          });
+          var reduced = false;
+          try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
+          function flagOne(cell) {
+            cell.flag = true;
+            cell.memo = 0;
+            cell.origin = false;
+            flagsUsed++;
+            renderCell(cell);
+            sndFlag();
+            updateCounter();
+          }
+          function afterFlags() {
+            // Persist the memo replacement, settle the counter
+            // at 0, then hold the beat before finalizing.
+            saveMemos();
+            flagsUsed = mineTotal;
+            updateCounter();
+            updateHintStates();
+            clearTimer = setTimeout(function () {
+              clearTimer = null;
+              finalizeClear(isPhase1);
+            }, 800);
+          }
+          if (!toFlag.length) { afterFlags(); return; }
+          if (reduced) {
+            toFlag.forEach(flagOne);
+            afterFlags();
+            return;
+          }
+          var stepMs = Math.max(15, Math.min(60, Math.floor(400 / toFlag.length)));
+          var i = 0;
+          (function flagNext() {
+            flagOne(toFlag[i]);
+            i++;
+            if (i < toFlag.length) clearTimer = setTimeout(flagNext, stepMs);
+            else afterFlags();
+          })();
+        }
+
+        function finalizeClear(isPhase1) {
+          clearing = false;
           // Special [?] board, phase 1: clearing the 8x8 is not a
           // win — it starts the expansion sequence instead, and
           // the ✓ badge is earned only by clearing the full 16x16.
-          if (picIdx === SPECIAL_IDX && specialPhase === 0) { startExpansion(); return; }
-          over = true; won = true;
-          cells.forEach(function (cell) {
-            if (cell.mine && !cell.flag) { cell.flag = true; renderCell(cell); }
-          });
-          flagsUsed = mineTotal;
+          if (isPhase1) { startExpansion(); return; }
+          won = true;
           updateCounter();
           updateHintStates();
           sndWin();
@@ -2978,7 +3060,7 @@
         });
 
         resetBtn.addEventListener('click', function () {
-          if (expanding) return;
+          if (expanding || clearing) return;
           // Reset always returns the special board to phase 1.
           if (picIdx === SPECIAL_IDX) { specialPhase = 0; }
           newGame(true);
@@ -3018,8 +3100,10 @@
         }
         snapBtn.addEventListener('click', function () {
           // No snapshot mid-expansion: the position is between
-          // phases and belongs to neither serialisation.
-          if (expanding) return;
+          // phases and belongs to neither serialisation. The
+          // clear beat is locked the same way: the position is
+          // mid-sequence, not yet a finalized clear.
+          if (expanding || clearing) return;
           var url = buildSnapshotUrl();
           var win = null;
           try { win = window.open(url, '_blank'); } catch (e) { win = null; }
@@ -3101,7 +3185,7 @@
           btn.type = 'button';
           btn.textContent = g.label;
           btn.addEventListener('click', function () {
-            if (expanding) return;
+            if (expanding || clearing) return;
             sndReveal();
             numSegEl.hidden = false;
             sizeIdx = si;
@@ -3120,7 +3204,7 @@
         specialBtn.type = 'button';
         specialBtn.textContent = '[?]';
         specialBtn.addEventListener('click', function () {
-          if (expanding) return;
+          if (expanding || clearing) return;
           sndReveal();
           specialPhase = 0;
           picIdx = SPECIAL_IDX;
@@ -3136,7 +3220,7 @@
             btn.type = 'button';
             btn.textContent = '#' + e.num;
             btn.addEventListener('click', function () {
-              if (expanding) return;
+              if (expanding || clearing) return;
               sndReveal();
                 lastNum[sizeIdx] = ni;
               picIdx = e.idx;

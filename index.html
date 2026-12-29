@@ -570,6 +570,11 @@
       .cell.hint-premise { background: var(--hint-premise-bg); }
       .hint-cell.hint-premise { background: var(--hint-premise-bg); opacity: 1; }
       .hint-cell.hint-premise.dimmed { opacity: 1; }
+      /* When a derivation used the total mine count, the mine
+         counter itself is the premise: wash it in the same
+         yellow. The box-shadow spreads the wash 4px beyond the
+         counter without shifting its layout. */
+      .mine-counter.hint-premise { background: var(--hint-premise-bg); border-radius: 4px; box-shadow: 0 0 0 4px var(--hint-premise-bg); }
 
       /* ---------- expansion glitch (special [?] board) ---------- */
       /* Phase 1 clear first runs a ~0.5s growth phase in two
@@ -1995,7 +2000,7 @@
         var hintBtn = document.getElementById('hintBtn');
         var hintStage = 0;        // 0 none, 1 green shown, 2 green + yellow shown
         var hintTargets = [];     // green cell indices
-        var hintPremises = null;  // {nums:[], rows:[], cols:[]} or null (no yellow stage)
+        var hintPremises = null;  // {nums:[], rows:[], cols:[], total} or null (no yellow stage)
         var hintComputing = false;
 
         function clearHintHighlight() {
@@ -2004,6 +2009,7 @@
           });
           rowHintEls.forEach(function (el) { el.classList.remove('hint-premise'); });
           colHintEls.forEach(function (el) { el.classList.remove('hint-premise'); });
+          counterEl.classList.remove('hint-premise');
           hintStage = 0;
           hintTargets = [];
           hintPremises = null;
@@ -2028,6 +2034,7 @@
           hintPremises.cols.forEach(function (c) {
             if (colHintEls[c]) colHintEls[c].classList.add('hint-premise');
           });
+          if (hintPremises.total) counterEl.classList.add('hint-premise');
         }
 
         if (hintBtn) hintBtn.addEventListener('click', function () {
@@ -2038,7 +2045,9 @@
           if (hintStage === 1) {
             // Second press on the unchanged position: add the
             // premises in yellow. Hints with no premise set (exact
-            // search, or the total rule alone) show nothing here.
+            // search) show nothing here; a premise set drawn from
+            // the total mine count alone still lights the mine
+            // counter, so the yellow stage shows for it too.
             if (hintPremises) { applyHintYellow(); hintStage = 2; }
             return;
           }
@@ -2654,14 +2663,15 @@
           return best;
         }
         function hintVisualPremises(ids) {
-          var nums = [], rowsArr = [], colsArr = [];
+          var nums = [], rowsArr = [], colsArr = [], total = false;
           ids.forEach(function (id) {
             if (id.charAt(0) === 'n') nums.push(Number(id.slice(1)));
             else if (id.charAt(0) === 'r') rowsArr.push(Number(id.slice(1)));
             else if (id.charAt(0) === 'c') colsArr.push(Number(id.slice(1)));
+            else if (id.charAt(0) === 't') total = true;
           });
-          if (!nums.length && !rowsArr.length && !colsArr.length) return null;
-          return { nums: nums, rows: rowsArr, cols: colsArr };
+          if (!nums.length && !rowsArr.length && !colsArr.length && !total) return null;
+          return { nums: nums, rows: rowsArr, cols: colsArr, total: total };
         }
         function computeHint() {
           var eng = hintBuildEngine();

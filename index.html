@@ -168,6 +168,16 @@
       }
       .mine-counter svg { width: 18px; height: 18px; display: block; }
       .mine-counter .mc-num { font-size: 17px; font-weight: 900; min-width: 2ch; text-align: right; }
+      .mine-counter .board-id {
+        color: var(--ink-dim);
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1;
+        letter-spacing: .01em;
+        pointer-events: none;
+        user-select: none;
+        margin-left: -2px;
+      }
       .reset-btn {
         width: 36px; height: 36px;
         min-height: 36px;
@@ -694,6 +704,7 @@
           <div class="mine-counter" id="mineCounter" aria-label="残りの地雷数">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21.5v-17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4.2 18.5 7 6 10.4z" fill="#e0311e"/><path d="M3.5 21.5h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
             <span class="mc-num" id="mineCounterNum">7</span>
+            <span class="board-id" id="boardId" aria-hidden="true"></span>
           </div>
           <div class="status-actions">
             <button type="button" class="reset-btn" id="memoEraseBtn" aria-label="メモをすべて消す" title="メモをすべて消す" hidden>
@@ -942,6 +953,7 @@
         var pCornerEl = document.getElementById('pCorner');
         var counterEl = document.getElementById('mineCounter');
         var counterNumEl = document.getElementById('mineCounterNum');
+        var boardIdEl = document.getElementById('boardId');
         var resetBtn = document.getElementById('resetBtn');
         var memoBtn = document.getElementById('memoBtn');
         var memoEraseBtn = document.getElementById('memoEraseBtn');
@@ -1428,10 +1440,37 @@
           return out;
         }
 
+        function updateBoardId() {
+          if (!boardIdEl) return;
+          var text = '';
+          if (picIdx === SPECIAL_IDX) {
+            if (snapshotMode) {
+              // Version-2 snapshots pin the legacy board (seed 8002),
+              // which is pool #4; version-3 snapshots pin the pool
+              // board by index.
+              if (snapshotLegacy) text = '#4';
+              else if (snapshotPoolIndex >= 0) text = '#' + (snapshotPoolIndex + 1);
+              else text = '#' + (currentPoolIndex + 1);
+            } else {
+              text = '#' + (currentPoolIndex + 1);
+            }
+          } else {
+            var b = PICROSS_BOARDS[picIdx];
+            if (b) {
+              if (typeof b.num === 'number') text = '#' + b.num;
+              else if (b.label) {
+                var m = /#(\d+)/.exec(b.label);
+                if (m) text = '#' + m[1];
+              }
+            }
+          }
+          boardIdEl.textContent = text;
+        }
         function updateCounter() {
           var n = mineTotal - flagsUsed;
           counterNumEl.textContent = String(n);
           counterEl.setAttribute('aria-label', '残りの地雷数 ' + n);
+          updateBoardId();
         }
         function setFace(kind) {}
 

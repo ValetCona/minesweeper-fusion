@@ -28,6 +28,9 @@
         --ink-dim: #68737d;
         --accent: #2563c9;
         --danger: #d92c1c;
+        --hint-bg: #2da44e;
+        --hint-ink: #eafff1;
+        --hint-premise-bg: color-mix(in srgb, #e6b800 48%, transparent);
         --flag: #e0311e;
         --btn-face: #ffffff;
         --seg-active: #2e3338;
@@ -55,6 +58,9 @@
           --ink: #e8ebee;
           --ink-dim: #9aa3ab;
           --accent: #6ea8ff;
+          --hint-bg: #22763a;
+          --hint-ink: #dcffe6;
+          --hint-premise-bg: color-mix(in srgb, #e6b800 55%, transparent);
           --btn-face: #23282e;
           --seg-active: #e8ebee;
           --seg-active-ink: #22262b;
@@ -509,6 +515,32 @@
       .board-wrap.memo-on .hint-cell.openable { cursor: default; }
       .board-wrap.memo-on .hint-cell.openable:hover { background: transparent; }
 
+      /* ---------- hint highlights ---------- */
+      /* Temporary overlays from the hint button: green marks the
+         cells one premise set forces (14MV style, with a "!"),
+         yellow marks the premises themselves — opened number
+         cells and Picross hint lines. Pure class toggles on top
+         of the normal faces: the green sits over a memo wash but
+         never replaces the cell's own content, and removing the
+         classes restores the exact prior display. The rules sit
+         late in the sheet so they win over the hover, memo and
+         open faces while they last. */
+      .cell.hint-target { background: var(--hint-bg); }
+      .cell.hint-target:hover:not(.open):not(.flagged) { background: var(--hint-bg); }
+      .cell.hint-target::before {
+        content: "!";
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        color: var(--hint-ink);
+        font-weight: 900;
+        pointer-events: none;
+      }
+      .cell.hint-premise { background: var(--hint-premise-bg); }
+      .hint-cell.hint-premise { background: var(--hint-premise-bg); opacity: 1; }
+      .hint-cell.hint-premise.dimmed { opacity: 1; }
+
       /* ---------- expansion glitch (special [?] board) ---------- */
       /* Phase 1 clear first runs a ~0.5s growth phase in two
          split phases (see startExpansion): the DOM is switched
@@ -685,6 +717,16 @@
       }
       .icon-btn svg { width: 20px; height: 20px; }
       .icon-btn[aria-pressed="false"] { color: var(--ink-dim); }
+      .icon-btn:disabled { opacity: .45; cursor: default; }
+      /* While the hint engine searches, the bulb breathes so the
+         press visibly registers; the button is disabled at the
+         same time, so it cannot be double-fired. */
+      .icon-btn.computing { animation: hint-computing .9s ease-in-out infinite; }
+      @keyframes hint-computing { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
+      .icon-btn.hint-none { opacity: .35; }
+      @media (prefers-reduced-motion: reduce) {
+        .icon-btn.computing { animation: none; opacity: .55; }
+      }
 
       /* Result readout: always empty — no sentences, no ✕ on a
          loss, and no clear-time display (14MV style: a clear is
@@ -795,6 +837,9 @@
         <button type="button" class="icon-btn" id="soundBtn" aria-pressed="true" aria-label="効果音のオン・オフ">
           <svg id="soundOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>
           <svg id="soundOffIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><path d="m16 9 5 6M21 9l-5 6"/></svg>
+        </button>
+        <button type="button" class="icon-btn" id="hintBtn" aria-label="ヒント" title="ヒント">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
         </button>
       </div>
 
@@ -1859,6 +1904,772 @@
           refreshHoverHighlight();
         }
 
+        /* ---------------- hint (14MV style, two-stage) ---------------- */
+        // The light-bulb button in the controls. First press: every
+        // cell that one shared premise set forces lights green
+        // (with a "!", 14MV style) — never whether a cell is a mine
+        // or safe. Second press on the unchanged position: the
+        // premises themselves light yellow — the opened number
+        // cells and Picross hint lines the derivation used. Any
+        // board change (open, flag on/off, reset, board switch)
+        // clears both stages and rewinds to the first press. There
+        // is no third stage and no content is ever revealed.
+        //
+        // A hint is a (premise set -> forced cells) pair. If a
+        // single constraint — one number cell, or one Picross
+        // line — already forces cells, that is the hint: yellow is
+        // that one constraint, green is every cell it forces.
+        // Otherwise the smallest premise set found by the deeper
+        // searches wins (ties: the group with more cells), and
+        // green is every cell whose own premise set is a subset
+        // of it. Cells found only by the exact search have no
+        // premise set: green only, and the second press shows
+        // nothing.
+        //
+        // The engine reasons ONLY from what the player can see:
+        // opened numbers, the Picross hints, the mine total, and
+        // which cells are open / flagged / closed. It never reads
+        // the hidden layout to decide what is forced. One
+        // sanctioned exception, by design: when basic propagation
+        // proves a cell safe, the cell is treated as opened and
+        // its count joins the counted set in the next round —
+        // exactly what the player would see by opening it. "?"
+        // cells (qmark givens and dug qcells alike) never
+        // contribute a count that way: opening one shows "?".
+        // Player flags are taken at face value (they are part of
+        // the visible position, exactly as chording treats them);
+        // memo marks are annotations, not facts, and are ignored.
+        // If the visible position is already inconsistent (a flag
+        // is wrong somewhere), there is no honest hint and the
+        // press finds nothing.
+        //
+        // Search order: (1) basic propagation — single numbers,
+        // single Picross lines (full placement enumeration), the
+        // total rule, and pairs of exact-count constraints (the
+        // subset/difference rule: a "1" and a "4" whose unknown
+        // neighbourhoods overlap can force cells neither forces
+        // alone) — recording for every forced cell the premise
+        // set that forced it; (2) depth-1 refutation: assume one
+        // cell wrong, propagate with the counted set frozen, and
+        // a contradiction proves the cell — its premise set is
+        // every constraint the cascade referenced; per cell the
+        // smaller of (1)/(2) wins. (3) depth-2 refutation.
+        // (4) exact search over every layout consistent with the
+        // visible information.
+        var hintBtn = document.getElementById('hintBtn');
+        var hintStage = 0;        // 0 none, 1 green shown, 2 green + yellow shown
+        var hintTargets = [];     // green cell indices
+        var hintPremises = null;  // {nums:[], rows:[], cols:[]} or null (no yellow stage)
+        var hintComputing = false;
+
+        function clearHintHighlight() {
+          cells.forEach(function (cell) {
+            if (cell.el) cell.el.classList.remove('hint-target', 'hint-premise');
+          });
+          rowHintEls.forEach(function (el) { el.classList.remove('hint-premise'); });
+          colHintEls.forEach(function (el) { el.classList.remove('hint-premise'); });
+          hintStage = 0;
+          hintTargets = [];
+          hintPremises = null;
+        }
+        function syncHintButton() {
+          if (!hintBtn) return;
+          hintBtn.disabled = !!(snapshotMode || over || clearing || expanding || hintComputing);
+        }
+        function applyHintGreen() {
+          hintTargets.forEach(function (i) {
+            if (cells[i] && cells[i].el) cells[i].el.classList.add('hint-target');
+          });
+        }
+        function applyHintYellow() {
+          if (!hintPremises) return;
+          hintPremises.nums.forEach(function (i) {
+            if (cells[i] && cells[i].el) cells[i].el.classList.add('hint-premise');
+          });
+          hintPremises.rows.forEach(function (r) {
+            if (rowHintEls[r]) rowHintEls[r].classList.add('hint-premise');
+          });
+          hintPremises.cols.forEach(function (c) {
+            if (colHintEls[c]) colHintEls[c].classList.add('hint-premise');
+          });
+        }
+
+        if (hintBtn) hintBtn.addEventListener('click', function () {
+          if (snapshotMode || over || clearing || expanding || hintComputing) return;
+          if (hintStage === 1) {
+            // Second press on the unchanged position: add the
+            // premises in yellow. Hints with no premise set (exact
+            // search, or the total rule alone) show nothing here.
+            if (hintPremises) { applyHintYellow(); hintStage = 2; }
+            return;
+          }
+          if (hintStage === 2) { clearHintHighlight(); return; }
+          hintComputing = true;
+          hintBtn.classList.add('computing');
+          syncHintButton();
+          // Let the computing state paint before the search runs:
+          // on a 16x16 endgame the deeper searches can take a
+          // moment, and the button must not look dead meanwhile.
+          setTimeout(function () {
+            var res = null;
+            try { res = computeHint(); } catch (e) { res = null; }
+            hintComputing = false;
+            hintBtn.classList.remove('computing');
+            if (res && res.targets && res.targets.length) {
+              hintTargets = res.targets;
+              hintPremises = res.premises;
+              hintStage = 1;
+              applyHintGreen();
+            } else {
+              // No forced cell from the visible information:
+              // a brief dim is the whole answer.
+              hintBtn.classList.add('hint-none');
+              setTimeout(function () { hintBtn.classList.remove('hint-none'); }, 550);
+            }
+            syncHintButton();
+          }, 40);
+        });
+
+        /* ---------------- hint engine ---------------- */
+        // Engine knowledge states per cell: 0 = known safe (open,
+        // or proven safe), 1 = known mine (flagged, or proven),
+        // 2 = unknown (closed and unflagged). Constraint ids:
+        // 'n'+i — the number shown by cell i; 'r'+r / 'c'+c — a
+        // Picross line; 't' — the mine total. A "count constraint"
+        // is anything with an exact mine total over a fixed scope:
+        // a counted number, a Picross line whose runs are all
+        // known, and the total itself.
+        var hintEng = null;
+        function hintBuildEngine() {
+          var b = activeBoard();
+          var N = rows * cols;
+          var eng = {
+            N: N,
+            nbrs: [],
+            rowOf: [], colOf: [],
+            lines: {},       // 'r0'.. / 'c0'.. -> {id, cells, hints, exact}
+            ccScope: {},     // count-constraint id -> scope cells
+            ccTotal: {},     // count-constraint id -> exact mine total
+            ccOwner: {},     // count-constraint id -> owner cell (numbers only, else -1)
+            partners: {},    // count-constraint id -> [ids] (memoised)
+            lineCache: {}
+          };
+          var i, r, c;
+          for (i = 0; i < N; i++) {
+            r = Math.floor(i / cols); c = i % cols;
+            eng.rowOf.push(r); eng.colOf.push(c);
+            eng.nbrs.push(neighbors(r, c).map(function (p) { return idx(p[0], p[1]); }));
+          }
+          function addLine(id, cellsArr, hints) {
+            var exact = true, sum = 0;
+            hints.forEach(function (h) { if (h === null) exact = false; else sum += h; });
+            eng.lines[id] = { id: id, cells: cellsArr, hints: hints, exact: exact };
+            if (exact) {
+              eng.ccScope[id] = cellsArr;
+              eng.ccTotal[id] = sum;
+              eng.ccOwner[id] = -1;
+            }
+          }
+          for (r = 0; r < rows; r++) {
+            var rc = [];
+            for (c = 0; c < cols; c++) rc.push(idx(r, c));
+            addLine('r' + r, rc, b.rowHints[r]);
+          }
+          for (c = 0; c < cols; c++) {
+            var cc = [];
+            for (r = 0; r < rows; r++) cc.push(idx(r, c));
+            addLine('c' + c, cc, b.colHints[c]);
+          }
+          var all = [];
+          for (i = 0; i < N; i++) all.push(i);
+          eng.ccScope.t = all;
+          eng.ccTotal.t = mineTotal;
+          eng.ccOwner.t = -1;
+          for (i = 0; i < N; i++) {
+            var id = 'n' + i;
+            eng.ccScope[id] = eng.nbrs[i];
+            // The count is only ever READ while the constraint is
+            // active — the cell is open (the player sees the
+            // number), or was proven safe during basic
+            // propagation and joined the counted set as if opened.
+            eng.ccTotal[id] = cells[i].count;
+            eng.ccOwner[id] = i;
+          }
+          hintEng = eng;
+          return eng;
+        }
+        // Count constraints whose scopes share at least one cell
+        // can interact (the subset/difference rule); all others
+        // are independent by construction.
+        function hintPartners(id) {
+          var eng = hintEng;
+          var memo = eng.partners[id];
+          if (memo) return memo;
+          var scope = eng.ccScope[id];
+          var out = [];
+          if (scope) {
+            var inScope = {};
+            scope.forEach(function (x) { inScope[x] = true; });
+            Object.keys(eng.ccScope).forEach(function (other) {
+              if (other === id) return;
+              var os = eng.ccScope[other];
+              for (var k = 0; k < os.length; k++) {
+                if (inScope[os[k]]) { out.push(other); return; }
+              }
+            });
+          }
+          eng.partners[id] = out;
+          return out;
+        }
+        // Enumerate every placement of a Picross line's runs that
+        // is consistent with the engine states (a placement covers
+        // every known mine and no known-safe cell). Returns
+        // { ok, cover }: cover[p] is -1 when no placement covers
+        // position p, 1 when every placement does, 0 when mixed.
+        // Results are cached per line + state signature for the
+        // whole hint computation, so the refutation cascades —
+        // which revisit mostly-unchanged lines — stay cheap.
+        function hintAnalyzeLine(line, st) {
+          var eng = hintEng;
+          var cellsArr = line.cells;
+          var n = cellsArr.length;
+          var states = new Array(n);
+          var key = line.id + '|';
+          var i;
+          for (i = 0; i < n; i++) { states[i] = st[cellsArr[i]]; key += states[i]; }
+          var cached = eng.lineCache[key];
+          if (cached) return cached;
+          var hints = line.hints;
+          var k = hints.length;
+          var result;
+          if (k === 0) {
+            // A line with no runs holds no mines at all.
+            var anyMine = false;
+            for (i = 0; i < n; i++) if (states[i] === 1) anyMine = true;
+            var cover0 = new Array(n);
+            for (i = 0; i < n; i++) cover0[i] = -1;
+            result = { ok: !anyMine, cover: cover0 };
+            eng.lineCache[key] = result;
+            return result;
+          }
+          var minTail = new Array(k + 1);
+          minTail[k] = 0;
+          for (i = k - 1; i >= 0; i--) {
+            minTail[i] = (hints[i] === null ? 1 : hints[i]) + minTail[i + 1] + (i < k - 1 ? 1 : 0);
+          }
+          if (minTail[0] > n) {
+            result = { ok: false, cover: null };
+            eng.lineCache[key] = result;
+            return result;
+          }
+          var coverOr = new Array(n), coverAnd = new Array(n);
+          for (i = 0; i < n; i++) { coverOr[i] = false; coverAnd[i] = true; }
+          var found = false;
+          var placements = 0;
+          var partial = false;
+          var cur = new Array(k);
+          function allMixed() {
+            for (var a = 0; a < n; a++) {
+              if (states[a] === 2 && !(coverOr[a] && !coverAnd[a])) return false;
+            }
+            return true;
+          }
+          function rec(ri, pos) {
+            if (partial || (found && allMixed())) return;
+            if (ri === k) {
+              for (var t = pos; t < n; t++) if (states[t] === 1) return;
+              found = true;
+              placements++;
+              if (placements > 60000) { partial = true; return; }
+              var covered = new Array(n);
+              var a, j;
+              for (a = 0; a < n; a++) covered[a] = false;
+              for (a = 0; a < k; a++) {
+                for (j = cur[a][0]; j < cur[a][0] + cur[a][1]; j++) covered[j] = true;
+              }
+              for (a = 0; a < n; a++) {
+                if (covered[a]) coverOr[a] = true;
+                else coverAnd[a] = false;
+              }
+              return;
+            }
+            var minLen = hints[ri] === null ? 1 : hints[ri];
+            var maxLen = hints[ri] === null ? n : hints[ri];
+            for (var len = minLen; len <= maxLen; len++) {
+              for (var s = pos; s + len <= n; s++) {
+                if (s + len + (ri < k - 1 ? 1 : 0) + minTail[ri + 1] > n) break;
+                var ok = true;
+                var j2, j3;
+                for (j2 = pos; j2 < s; j2++) if (states[j2] === 1) { ok = false; break; }
+                if (!ok) break;
+                for (j3 = s; j3 < s + len; j3++) if (states[j3] === 0) { ok = false; break; }
+                if (ok && s + len < n && states[s + len] === 1) ok = false;
+                if (!ok) continue;
+                cur[ri] = [s, len];
+                rec(ri + 1, s + len + 1);
+                if (partial || (found && allMixed())) return;
+              }
+            }
+          }
+          rec(0, 0);
+          if (partial) {
+            // Enumeration cap: claim consistency and no
+            // determinations. An under-approximation — it can
+            // only ever lose a hint, never invent one.
+            var coverP = new Array(n);
+            for (i = 0; i < n; i++) coverP[i] = 0;
+            result = { ok: true, cover: coverP };
+          } else if (!found) {
+            result = { ok: false, cover: null };
+          } else {
+            var cover = new Array(n);
+            for (i = 0; i < n; i++) cover[i] = !coverOr[i] ? -1 : (coverAnd[i] ? 1 : 0);
+            result = { ok: true, cover: cover };
+          }
+          eng.lineCache[key] = result;
+          return result;
+        }
+        // Worklist propagation over the engine constraints.
+        // mode 'premise': basic propagation for derivations —
+        // tracker.prem records each forced cell's premise set
+        // (cell -> {id: true}), and the counted set EXPANDS in
+        // rounds: a cell proven safe joins counted once the
+        // worklist drains (its count becomes usable), unless it
+        // is a "?" cell, whose count is never usable. With
+        // tracker.pairs === false the pair rule is skipped (the
+        // singles closure runs first, so a cell a single
+        // constraint forces is never recorded with a pair's
+        // larger premise set).
+        // mode 'refute': the counted set is frozen; tracker.ref
+        // collects every constraint that fires or contradicts.
+        // mode 'exact': frozen, no tracking.
+        // Mutates st (and, in premise mode, counted) in place;
+        // returns { contra: bool }.
+        function hintPropagate(st, counted, mode, tracker) {
+          var eng = hintEng;
+          var contra = false;
+          var prem = (mode === 'premise' && tracker) ? tracker.prem : null;
+          var ref = (mode === 'refute' && tracker) ? tracker.ref : null;
+          var pairsOn = !(tracker && tracker.pairs === false);
+          var queue = [];
+          var inq = {};
+          var qh = 0;
+          var pendingCounted = [];
+          function enqueue(id) {
+            if (!inq[id]) { inq[id] = true; queue.push(id); }
+          }
+          function noteIds(ids) {
+            if (ref) ids.forEach(function (id) { ref[id] = true; });
+          }
+          function applyDet(cell, value, ids, premCells) {
+            if (contra) return;
+            if (st[cell] === value) return;
+            if (st[cell] !== 2) { contra = true; noteIds(ids); return; }
+            st[cell] = value;
+            noteIds(ids);
+            if (prem) {
+              var set = {};
+              ids.forEach(function (id) { set[id] = true; });
+              premCells.forEach(function (y) {
+                var py = prem[y];
+                if (py) Object.keys(py).forEach(function (id) { set[id] = true; });
+              });
+              prem[cell] = set;
+            }
+            if (mode === 'premise' && value === 0 && !qcellSet[cell] && !counted[cell]) {
+              pendingCounted.push(cell);
+            }
+            // Wake every constraint whose scope holds the cell:
+            // the counted numbers around it, its two Picross
+            // lines, and the total. Each of those re-runs its
+            // pair checks too, so pair interactions are covered.
+            var nbs = eng.nbrs[cell];
+            for (var a = 0; a < nbs.length; a++) {
+              if (counted[nbs[a]]) enqueue('n' + nbs[a]);
+            }
+            enqueue('r' + eng.rowOf[cell]);
+            enqueue('c' + eng.colOf[cell]);
+            enqueue('t');
+          }
+          function ccActive(id) {
+            if (id === 't') return true;
+            var owner = eng.ccOwner[id];
+            return owner < 0 || !!counted[owner];
+          }
+          function ccStats(id) {
+            var scope = eng.ccScope[id];
+            var mines = 0;
+            var unknowns = [];
+            for (var a = 0; a < scope.length; a++) {
+              var v = st[scope[a]];
+              if (v === 1) mines++;
+              else if (v === 2) unknowns.push(scope[a]);
+            }
+            return { rem: eng.ccTotal[id] - mines, unknowns: unknowns };
+          }
+          function checkNumber(id) {
+            var s = ccStats(id);
+            if (s.rem < 0 || s.rem > s.unknowns.length) { contra = true; noteIds([id]); return; }
+            if (!s.unknowns.length) return;
+            var value = s.rem === 0 ? 0 : (s.rem === s.unknowns.length ? 1 : -1);
+            if (value < 0) return;
+            var premCells = [eng.ccOwner[id]].concat(eng.ccScope[id]);
+            s.unknowns.forEach(function (cell) { applyDet(cell, value, [id], premCells); });
+          }
+          function checkLine(line) {
+            var res = hintAnalyzeLine(line, st);
+            if (!res.ok) { contra = true; noteIds([line.id]); return; }
+            for (var p = 0; p < line.cells.length; p++) {
+              var cell = line.cells[p];
+              if (st[cell] !== 2) continue;
+              if (res.cover[p] === 1) applyDet(cell, 1, [line.id], line.cells);
+              else if (res.cover[p] === -1) applyDet(cell, 0, [line.id], line.cells);
+            }
+          }
+          function checkTotal() {
+            var s = ccStats('t');
+            if (s.rem < 0 || s.rem > s.unknowns.length) { contra = true; noteIds(['t']); return; }
+            if (!s.unknowns.length) return;
+            var value = s.rem === 0 ? 0 : (s.rem === s.unknowns.length ? 1 : -1);
+            if (value < 0) return;
+            var all = eng.ccScope.t;
+            s.unknowns.forEach(function (cell) { applyDet(cell, value, ['t'], all); });
+          }
+          // The pair rule for two exact-count constraints: with
+          // x = mines in the shared unknowns, aOnly = ra - x and
+          // bOnly = rb - x are pinned to ranges by the feasible
+          // x interval; a part whose mine count is the same at
+          // both ends of its range is fully forced.
+          function checkPair(a, b) {
+            var sa = ccStats(a), sb = ccStats(b);
+            if (!sa.unknowns.length || !sb.unknowns.length) return;
+            var inB = {};
+            sb.unknowns.forEach(function (x) { inB[x] = true; });
+            var inA = {};
+            sa.unknowns.forEach(function (x) { inA[x] = true; });
+            var inter = [], onlyA = [], onlyB = [];
+            sa.unknowns.forEach(function (x) { (inB[x] ? inter : onlyA).push(x); });
+            sb.unknowns.forEach(function (x) { if (!inA[x]) onlyB.push(x); });
+            if (!inter.length) return; // no shared unknown: independent
+            var ra = sa.rem, rb = sb.rem;
+            var xMin = Math.max(0, ra - onlyA.length, rb - onlyB.length);
+            var xMax = Math.min(inter.length, ra, rb);
+            if (xMin > xMax) { contra = true; noteIds([a, b]); return; }
+            var ids = [a, b];
+            var premCells = [];
+            [a, b].forEach(function (id) {
+              var ow = eng.ccOwner[id];
+              if (ow >= 0) premCells.push(ow);
+              eng.ccScope[id].forEach(function (x) { premCells.push(x); });
+            });
+            var aMin = ra - xMax, aMax = ra - xMin;
+            var bMin = rb - xMax, bMax = rb - xMin;
+            if (xMax === 0) inter.forEach(function (cell) { applyDet(cell, 0, ids, premCells); });
+            else if (xMin === inter.length) inter.forEach(function (cell) { applyDet(cell, 1, ids, premCells); });
+            if (aMax === 0) onlyA.forEach(function (cell) { applyDet(cell, 0, ids, premCells); });
+            else if (aMin === onlyA.length) onlyA.forEach(function (cell) { applyDet(cell, 1, ids, premCells); });
+            if (bMax === 0) onlyB.forEach(function (cell) { applyDet(cell, 0, ids, premCells); });
+            else if (bMin === onlyB.length) onlyB.forEach(function (cell) { applyDet(cell, 1, ids, premCells); });
+          }
+          function checkPairs(id) {
+            var partners = hintPartners(id);
+            for (var a = 0; a < partners.length; a++) {
+              if (contra) return;
+              if (ccActive(partners[a])) checkPair(id, partners[a]);
+            }
+          }
+          function process(id) {
+            if (id === 't') {
+              checkTotal();
+              if (!contra && pairsOn) checkPairs('t');
+              return;
+            }
+            var line = eng.lines[id];
+            if (line) {
+              checkLine(line);
+              if (!contra && pairsOn && line.exact) checkPairs(id);
+              return;
+            }
+            if (!counted[eng.ccOwner[id]]) return;
+            checkNumber(id);
+            if (!contra && pairsOn) checkPairs(id);
+          }
+          Object.keys(eng.lines).forEach(function (id) { enqueue(id); });
+          Object.keys(eng.ccOwner).forEach(function (id) {
+            if (eng.ccOwner[id] >= 0 && counted[eng.ccOwner[id]]) enqueue(id);
+          });
+          enqueue('t');
+          while (qh < queue.length || pendingCounted.length) {
+            if (qh >= queue.length) {
+              // Round boundary (premise mode only): newly
+              // proven-safe cells join the counted set and their
+              // numbers — plus every constraint they pair with —
+              // enter the worklist.
+              var fresh = pendingCounted;
+              pendingCounted = [];
+              fresh.forEach(function (cell) {
+                if (!counted[cell]) {
+                  counted[cell] = true;
+                  enqueue('n' + cell);
+                  hintPartners('n' + cell).forEach(function (p) { enqueue(p); });
+                }
+              });
+              continue;
+            }
+            var id = queue[qh++];
+            inq[id] = false;
+            process(id);
+            if (contra) return { contra: true };
+          }
+          return { contra: false };
+        }
+        // The constraints an assumption about a cell engages
+        // directly: the counted numbers around it and its two
+        // Picross lines. Seeded into every refutation's premise
+        // set before the cascade runs.
+        function hintScopeCons(cell, counted) {
+          var eng = hintEng;
+          var out = [];
+          eng.nbrs[cell].forEach(function (nb) {
+            if (counted[nb]) out.push('n' + nb);
+          });
+          out.push('r' + eng.rowOf[cell]);
+          out.push('c' + eng.colOf[cell]);
+          return out;
+        }
+        // Unknown cells, frontier first: cells touching counted
+        // numbers and informed lines are tried before deep
+        // unopened territory.
+        function hintFrontierOrder(st, counted) {
+          var eng = hintEng;
+          var scored = [];
+          for (var i = 0; i < eng.N; i++) {
+            if (st[i] !== 2) continue;
+            var score = 0;
+            eng.nbrs[i].forEach(function (nb) { if (counted[nb]) score += 2; });
+            var rl = eng.lines['r' + eng.rowOf[i]];
+            var cl = eng.lines['c' + eng.colOf[i]];
+            [rl, cl].forEach(function (line) {
+              line.cells.forEach(function (x) { if (st[x] !== 2) score++; });
+            });
+            scored.push({ i: i, score: score });
+          }
+          scored.sort(function (a, b) { return b.score - a.score || a.i - b.i; });
+          return scored.map(function (s) { return s.i; });
+        }
+        // Depth-1 refutation: for each unknown cell, assume the
+        // wrong value and propagate with the counted set frozen;
+        // a contradiction proves the cell. The premise set is
+        // everything the cascade referenced, seeded with the
+        // constraints the assumption engages directly.
+        function hintDepth1(st0, counted, deadline) {
+          var deriv = {};
+          var order = hintFrontierOrder(st0, counted);
+          for (var oi = 0; oi < order.length; oi++) {
+            var T = order[oi];
+            for (var a = 0; a < 2; a++) {
+              var st = st0.slice();
+              st[T] = a === 0 ? 1 : 0;
+              var ref = {};
+              hintScopeCons(T, counted).forEach(function (id) { ref[id] = true; });
+              var res = hintPropagate(st, counted, 'refute', { ref: ref });
+              if (res.contra) { deriv[T] = ref; break; }
+            }
+            if (deadline && Date.now() > deadline && Object.keys(deriv).length) break;
+          }
+          return deriv;
+        }
+        // Depth-2 refutation: assume a cell wrong and propagate;
+        // if a second cell's BOTH values then contradict, the
+        // first assumption was impossible, so the cell is proven.
+        // The premise set unions everything all three cascades
+        // referenced. Bounded by a deadline — derivations already
+        // completed stay valid, the search just stops.
+        function hintDepth2(st0, counted, deadline) {
+          var deriv = {};
+          var order = hintFrontierOrder(st0, counted);
+          for (var oi = 0; oi < order.length; oi++) {
+            var T = order[oi];
+            if (deriv[T]) continue;
+            for (var a = 0; a < 2 && !deriv[T]; a++) {
+              var st1 = st0.slice();
+              st1[T] = a === 0 ? 1 : 0;
+              var ref1 = {};
+              hintScopeCons(T, counted).forEach(function (id) { ref1[id] = true; });
+              var r1 = hintPropagate(st1, counted, 'refute', { ref: ref1 });
+              if (r1.contra) { deriv[T] = ref1; break; }
+              var order2 = hintFrontierOrder(st1, counted);
+              for (var oj = 0; oj < order2.length; oj++) {
+                var Y = order2[oj];
+                var acc = {};
+                Object.keys(ref1).forEach(function (id) { acc[id] = true; });
+                var both = true;
+                for (var b = 0; b < 2; b++) {
+                  var st2 = st1.slice();
+                  st2[Y] = b === 0 ? 1 : 0;
+                  var ref2 = {};
+                  Object.keys(acc).forEach(function (id) { ref2[id] = true; });
+                  hintScopeCons(Y, counted).forEach(function (id) { ref2[id] = true; });
+                  var r2 = hintPropagate(st2, counted, 'refute', { ref: ref2 });
+                  if (!r2.contra) { both = false; break; }
+                  Object.keys(ref2).forEach(function (id) { acc[id] = true; });
+                }
+                if (both) { deriv[T] = acc; break; }
+                if (Date.now() > deadline) return deriv;
+              }
+            }
+            if (Date.now() > deadline && Object.keys(deriv).length) return deriv;
+          }
+          return deriv;
+        }
+        // Exact search: plain backtracking over the unknown
+        // cells, with frozen propagation pruning every node.
+        // Returns a full consistent assignment, null when none
+        // exists, or 'timeout' when the budget/deadline runs
+        // out — a timeout is never reported as unsatisfiable,
+        // so a cell is only ever called determined on a proof.
+        function hintSolve(stIn, counted, order, deadline, budget) {
+          if (budget.n-- <= 0 || Date.now() > deadline) return 'timeout';
+          var st = stIn.slice();
+          var res = hintPropagate(st, counted, 'exact', null);
+          if (res.contra) return null;
+          var v = -1;
+          for (var oi = 0; oi < order.length; oi++) {
+            if (st[order[oi]] === 2) { v = order[oi]; break; }
+          }
+          if (v === -1) return st;
+          for (var a = 0; a < 2; a++) {
+            var st2 = st.slice();
+            st2[v] = a === 0 ? 1 : 0;
+            var sub = hintSolve(st2, counted, order, deadline, budget);
+            if (sub === 'timeout') return 'timeout';
+            if (sub) return sub;
+          }
+          return null;
+        }
+        function hintExact(st0, counted, deadline) {
+          var order = hintFrontierOrder(st0, counted);
+          var budget = { n: 6000 };
+          var s0 = hintSolve(st0, counted, order, deadline, budget);
+          if (!s0 || s0 === 'timeout') return null;
+          var determined = [];
+          for (var oi = 0; oi < order.length; oi++) {
+            var U = order[oi];
+            var stF = st0.slice();
+            stF[U] = s0[U] === 1 ? 0 : 1;
+            var r = hintSolve(stF, counted, order, deadline, budget);
+            if (r === 'timeout') break;
+            if (r === null) determined.push(U);
+            if (Date.now() > deadline) break;
+          }
+          return determined.length ? determined : null;
+        }
+        // Pick the presented group from per-cell premise sets:
+        // the smallest premise set (ties: the largest group),
+        // with the group = every cell whose own premise set is a
+        // subset of the chosen one.
+        function hintSelectGroup(deriv) {
+          var keys = Object.keys(deriv);
+          if (!keys.length) return null;
+          var distinct = [];
+          var seen = {};
+          keys.forEach(function (cell) {
+            var ids = Object.keys(deriv[cell]).sort();
+            var sig = ids.join(',');
+            if (!seen[sig]) { seen[sig] = true; distinct.push(ids); }
+          });
+          var best = null;
+          distinct.forEach(function (ids) {
+            var set = {};
+            ids.forEach(function (id) { set[id] = true; });
+            var group = [];
+            keys.forEach(function (cell) {
+              var own = Object.keys(deriv[cell]);
+              for (var a = 0; a < own.length; a++) if (!set[own[a]]) return;
+              group.push(Number(cell));
+            });
+            if (!best || ids.length < best.ids.length ||
+                (ids.length === best.ids.length && group.length > best.group.length)) {
+              best = { ids: ids, group: group };
+            }
+          });
+          return best;
+        }
+        function hintVisualPremises(ids) {
+          var nums = [], rowsArr = [], colsArr = [];
+          ids.forEach(function (id) {
+            if (id.charAt(0) === 'n') nums.push(Number(id.slice(1)));
+            else if (id.charAt(0) === 'r') rowsArr.push(Number(id.slice(1)));
+            else if (id.charAt(0) === 'c') colsArr.push(Number(id.slice(1)));
+          });
+          if (!nums.length && !rowsArr.length && !colsArr.length) return null;
+          return { nums: nums, rows: rowsArr, cols: colsArr };
+        }
+        function computeHint() {
+          var eng = hintBuildEngine();
+          var N = eng.N;
+          var st0 = new Array(N);
+          var counted = {};
+          var unknowns = 0;
+          var i;
+          for (i = 0; i < N; i++) {
+            var cell = cells[i];
+            if (cell.open) {
+              st0[i] = 0;
+              if (!cell.qmark && !cell.mine) counted[i] = true;
+            } else if (cell.flag) {
+              st0[i] = 1;
+            } else {
+              st0[i] = 2;
+              unknowns++;
+            }
+          }
+          if (!unknowns) return null;
+          var t0 = Date.now();
+          // (1) Basic propagation with premise tracking: singles
+          // closure first, then the pair rule, alternating until
+          // nothing new is forced.
+          var prem = {};
+          var stP = st0.slice();
+          var countedP = {};
+          Object.keys(counted).forEach(function (k2) { countedP[k2] = true; });
+          var resP = { contra: false };
+          var guard = 0;
+          while (guard++ < 60) {
+            var beforeN = Object.keys(prem).length;
+            resP = hintPropagate(stP, countedP, 'premise', { prem: prem, pairs: false });
+            if (resP.contra) break;
+            resP = hintPropagate(stP, countedP, 'premise', { prem: prem, pairs: true });
+            if (resP.contra) break;
+            if (Object.keys(prem).length === beforeN) break;
+          }
+          if (resP.contra) return null; // visible position inconsistent: no honest hint
+          var deriv = {};
+          Object.keys(prem).forEach(function (k3) { deriv[k3] = prem[k3]; });
+          // (2) Depth-1 refutation; per cell the smaller premise
+          // set wins.
+          var d1 = hintDepth1(st0, counted, t0 + 6000);
+          Object.keys(d1).forEach(function (k4) {
+            if (!deriv[k4] || Object.keys(d1[k4]).length < Object.keys(deriv[k4]).length) {
+              deriv[k4] = d1[k4];
+            }
+          });
+          if (Object.keys(deriv).length) {
+            var sel = hintSelectGroup(deriv);
+            return { targets: sel.group, premises: hintVisualPremises(sel.ids) };
+          }
+          // (3) Depth-2 refutation.
+          var d2 = hintDepth2(st0, counted, t0 + 4500);
+          if (Object.keys(d2).length) {
+            var sel2 = hintSelectGroup(d2);
+            return { targets: sel2.group, premises: hintVisualPremises(sel2.ids) };
+          }
+          // (4) Exact search: determined cells only, no premises.
+          var ex = hintExact(st0, counted, t0 + 9000);
+          if (ex) return { targets: ex, premises: null };
+          return null;
+        }
+
         // Fixed picross-fusion board: mines are already placed, the Picross
         // hints are drawn outside the grid, and the given cells start open —
         // numbered ones show their count (including an explicit "0"),
@@ -1866,6 +2677,7 @@
         // style, no flood fill), for the initial cells and for every
         // player move alike.
         function newGame(clearMemo) {
+          clearHintHighlight();
           var b = activeBoard();
           rows = b.rows; cols = b.cols; mineTotal = b.mines.length;
           if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
@@ -2020,6 +2832,7 @@
           clearHoverHighlight();
           updateCounter();
           updateHintStates();
+          syncHintButton();
           requestAnimationFrame(syncCellSize);
         }
 
@@ -2152,6 +2965,7 @@
           if (over || memoMode || snapshotMode) return;
           var cell = cells[idx(r, c)];
           if (cell.open) return;
+          clearHintHighlight();
           cell.flag = !cell.flag;
           flagsUsed += cell.flag ? 1 : -1;
           renderCell(cell);
@@ -2182,6 +2996,7 @@
           if (over || snapshotMode) return;
           var cell = cells[idx(r, c)];
           if (cell.flag || cell.open) return;
+          clearHintHighlight();
           if (cell.mine) { loseGame(r, c); return; }
           openSingle(r, c);
           updateHintStates();
@@ -2202,6 +3017,7 @@
             if (!n.open && !n.flag) closed.push(n);
           });
           if (!closed.length || closed.length !== remaining) return false;
+          clearHintHighlight();
           closed.forEach(function (n) {
             n.flag = true;
             flagsUsed++;
@@ -2222,6 +3038,7 @@
           ns.forEach(function (p) { if (cells[idx(p[0], p[1])].flag) flagCount++; });
           if (bulkFlag(r, c, cell, ns, flagCount)) return;
           if (flagCount !== cell.count) return;
+          clearHintHighlight();
           var hitMine = null;
           ns.forEach(function (p) {
             var n = cells[idx(p[0], p[1])];
@@ -2258,6 +3075,7 @@
             if (!cell.open && !cell.flag) targets.push([r, c]);
           }
           if (!lineOpenable(hints, states)) return;
+          clearHintHighlight();
           var hitMine = null;
           targets.forEach(function (p) {
             var n = cells[idx(p[0], p[1])];
@@ -2300,6 +3118,8 @@
           over = true;
           clearPress();
           clearHoverHighlight();
+          clearHintHighlight();
+          syncHintButton();
           var isPhase1 = (picIdx === SPECIAL_IDX && specialPhase === 0);
           var toFlag = [];
           cells.forEach(function (cell) {
@@ -2346,6 +3166,7 @@
 
         function finalizeClear(isPhase1) {
           clearing = false;
+          syncHintButton();
           // Special [?] board, phase 1: clearing the 8x8 is not a
           // win — it starts the expansion sequence instead, and
           // the ✓ badge is earned only by clearing the full 16x16.
@@ -3078,6 +3899,7 @@
             expanding = false;
             over = false;
             syncCellSize();
+            syncHintButton();
             if (statusActionsEl) {
               statusActionsEl.style.visibility = '';
               statusActionsEl.style.transition = 'opacity .6s ease';
@@ -3141,6 +3963,8 @@
 
         function loseGame(r, c) {
           over = true;
+          clearHintHighlight();
+          syncHintButton();
           cells.forEach(function (cell, i) {
             var cr = Math.floor(i / cols), cc = i % cols;
             if (cell.mine && !cell.flag) { cell.open = true; renderCell(cell); }

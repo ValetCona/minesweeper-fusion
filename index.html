@@ -428,12 +428,12 @@
         border-radius: 4px;
       }
       .hint-cell.focused { background: var(--hint-focus-bg); }
-      .hint-cell.dimmed { opacity: .24; }
-      .hint-cell.dimmed.focused { opacity: .5; }
+      .hint-cell.dimmed { opacity: .4; }
+      .hint-cell.dimmed.focused { opacity: .6; }
       /* A single hint number whose run is spent and pinned down fades
          on its own, before the whole line is determined. */
       .hint-cell .hint-num { transition: opacity .25s ease; }
-      .hint-cell .hint-num.done { opacity: .24; }
+      .hint-cell .hint-num.done { opacity: .4; }
       /* A fully determined hint line can be clicked to open the rest
          of the line (normal open processing — a wrong flag can still
          step on a mine, exactly like chording a number). */
@@ -444,7 +444,7 @@
          unopened cell remains around it, so the clue is spent —
          fade it like a determined Picross line. */
       .cell .glyph { transition: opacity .25s ease; }
-      .cell.satisfied .glyph { opacity: .3; }
+      .cell.satisfied .glyph { opacity: .45; }
       .hint-cell.col-hint {
         flex-direction: column; justify-content: flex-end; align-items: center;
         gap: 3px; padding: 0 0 7px;

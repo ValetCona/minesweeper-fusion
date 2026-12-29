@@ -160,6 +160,17 @@
         padding: 0 2px;
         margin-bottom: 10px;
         min-height: 36px;
+        /* The panel's width belongs to the board alone: width: 0
+           keeps this bar out of the fit-content panel's intrinsic
+           sizing, and min-width: 100% then stretches the bar to
+           exactly the width the board dictated. On a 5x5 board the
+           counter plus the full button row is a few px wider than
+           the grid, and that small excess used to push the whole
+           panel frame wider; now the bar absorbs it internally
+           (tighter gaps on 5-column boards, wrapping as the last
+           resort — see .status-actions) instead. */
+        width: 0;
+        min-width: 100%;
       }
       .mine-counter {
         display: inline-flex;
@@ -202,7 +213,22 @@
       .reset-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .reset-btn svg { width: 19px; height: 19px; display: block; pointer-events: none; }
       .reset-btn[hidden] { display: none; }
-      .status-actions { display: flex; align-items: center; gap: 8px; }
+      /* Wrapping is the safety net for widths the board cannot
+         grant (narrow phones, a three-digit counter, a future
+         extra button): the row folds onto a second line inside
+         the status bar rather than widening the panel or
+         squeezing the 36px buttons below a tappable size. */
+      .status-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+      /* 5-column boards are the one size where the counter plus
+         five buttons (hint, memo-erase, memo, snapshot, reset)
+         exceeds the board width even at desktop pitch, so only
+         there the gaps tighten — the buttons themselves stay
+         36px — and the row still fits on one line. Every larger
+         board keeps the roomier spacing above, untouched. */
+      .panel:has(> .board-wrap[data-cols="5"]) .statusbar { gap: 8px; padding: 0 1px; }
+      .panel:has(> .board-wrap[data-cols="5"]) .status-actions { gap: 6px; }
+      .panel:has(> .board-wrap[data-cols="5"]) .mine-counter { gap: 6px; }
+      .panel:has(> .board-wrap[data-cols="5"]) .mine-counter .board-id { margin-left: 8px; }
       /* Read-only snapshot view (opened with a #snap= hash): the
          selectors and every control are hidden, and the board
          ignores the pointer entirely — the frozen state is only

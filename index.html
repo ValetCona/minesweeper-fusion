@@ -28,9 +28,9 @@
         --ink-dim: #68737d;
         --accent: #2563c9;
         --danger: #d92c1c;
-        --hint-bg: #2da44e;
-        --hint-ink: #eafff1;
-        --hint-premise-bg: color-mix(in srgb, #e6b800 48%, transparent);
+        --hint-bg: color-mix(in srgb, #2da44e 48%, transparent);
+        --hint-ink: #0e5f2c;
+        --hint-premise-bg: color-mix(in srgb, #e6b800 30%, transparent);
         --flag: #e0311e;
         --btn-face: #ffffff;
         --seg-active: #2e3338;
@@ -58,9 +58,9 @@
           --ink: #e8ebee;
           --ink-dim: #9aa3ab;
           --accent: #6ea8ff;
-          --hint-bg: #22763a;
+          --hint-bg: color-mix(in srgb, #2da44e 55%, transparent);
           --hint-ink: #dcffe6;
-          --hint-premise-bg: color-mix(in srgb, #e6b800 55%, transparent);
+          --hint-premise-bg: color-mix(in srgb, #e6b800 38%, transparent);
           --btn-face: #23282e;
           --seg-active: #e8ebee;
           --seg-active-ink: #22262b;
@@ -721,11 +721,12 @@
       /* While the hint engine searches, the bulb breathes so the
          press visibly registers; the button is disabled at the
          same time, so it cannot be double-fired. */
-      .icon-btn.computing { animation: hint-computing .9s ease-in-out infinite; }
+      #hintBtn:disabled { opacity: .45; cursor: default; }
+      #hintBtn.computing { animation: hint-computing .9s ease-in-out infinite; }
       @keyframes hint-computing { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
-      .icon-btn.hint-none { opacity: .35; }
+      #hintBtn.hint-none { opacity: .35; }
       @media (prefers-reduced-motion: reduce) {
-        .icon-btn.computing { animation: none; opacity: .55; }
+        #hintBtn.computing { animation: none; opacity: .55; }
       }
 
       /* Result readout: always empty — no sentences, no ✕ on a
@@ -788,6 +789,9 @@
             <span class="board-id" id="boardId" aria-hidden="true"></span>
           </div>
           <div class="status-actions">
+            <button type="button" class="reset-btn" id="hintBtn" aria-label="ヒント" title="ヒント">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+            </button>
             <button type="button" class="reset-btn" id="memoEraseBtn" aria-label="メモをすべて消す" title="メモをすべて消す" hidden>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
             </button>
@@ -837,9 +841,6 @@
         <button type="button" class="icon-btn" id="soundBtn" aria-pressed="true" aria-label="効果音のオン・オフ">
           <svg id="soundOnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18 6a8.5 8.5 0 0 1 0 12"/></svg>
           <svg id="soundOffIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" stroke="none"/><path d="m16 9 5 6M21 9l-5 6"/></svg>
-        </button>
-        <button type="button" class="icon-btn" id="hintBtn" aria-label="ヒント" title="ヒント">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
         </button>
       </div>
 
@@ -1905,7 +1906,9 @@
         }
 
         /* ---------------- hint (14MV style, two-stage) ---------------- */
-        // The light-bulb button in the controls. First press: every
+        // The light-bulb button in the panel's status bar (it sits
+        // in .status-actions, so the snapshot view hides it along
+        // with the other controls). First press: every
         // cell that one shared premise set forces lights green
         // (with a "!", 14MV style) — never whether a cell is a mine
         // or safe. Second press on the unchanged position: the
@@ -1920,11 +1923,14 @@
         // line — already forces cells, that is the hint: yellow is
         // that one constraint, green is every cell it forces.
         // Otherwise the smallest premise set found by the deeper
-        // searches wins (ties: the group with more cells), and
-        // green is every cell whose own premise set is a subset
-        // of it. Cells found only by the exact search have no
-        // premise set: green only, and the second press shows
-        // nothing.
+        // searches wins, and green is every cell whose own
+        // premise set is a subset of it. Within one stage (equal
+        // premise-set size), the Minesweeper side goes first:
+        // fewer Picross-line premises wins, because a number's
+        // determination is usually the easier read; only then
+        // does the larger group win. Cells found only by the
+        // exact search have no premise set: green only, and the
+        // second press shows nothing.
         //
         // The engine reasons ONLY from what the player can see:
         // opened numbers, the Picross hints, the mine total, and
@@ -1996,6 +2002,9 @@
 
         if (hintBtn) hintBtn.addEventListener('click', function () {
           if (snapshotMode || over || clearing || expanding || hintComputing) return;
+          // Every effective press ticks, like opening a cell —
+          // first press (green), second press (yellow) alike.
+          sndReveal();
           if (hintStage === 1) {
             // Second press on the unchanged position: add the
             // premises in yellow. Hints with no premise set (exact
@@ -2565,9 +2574,25 @@
           return determined.length ? determined : null;
         }
         // Pick the presented group from per-cell premise sets:
-        // the smallest premise set (ties: the largest group),
-        // with the group = every cell whose own premise set is a
-        // subset of the chosen one.
+        // the smallest premise set wins, with the group = every
+        // cell whose own premise set is a subset of the chosen
+        // one. Within the same premise-set size — i.e. within
+        // the same search stage — the easier read goes first:
+        // a set leaning on fewer Picross lines beats one that
+        // needs more of them, so a single number cell's
+        // determination is preferred over a single line's (a
+        // line often takes a trick, like a run of 3 in a
+        // 4-cell space pinning the middle two, where a number
+        // is usually self-evident). Remaining ties go to the
+        // largest group.
+        function hintLinePremises(ids) {
+          var n = 0;
+          ids.forEach(function (id) {
+            var ch = id.charAt(0);
+            if (ch === 'r' || ch === 'c') n++;
+          });
+          return n;
+        }
         function hintSelectGroup(deriv) {
           var keys = Object.keys(deriv);
           if (!keys.length) return null;
@@ -2588,9 +2613,12 @@
               for (var a = 0; a < own.length; a++) if (!set[own[a]]) return;
               group.push(Number(cell));
             });
+            var lines = hintLinePremises(ids);
             if (!best || ids.length < best.ids.length ||
-                (ids.length === best.ids.length && group.length > best.group.length)) {
-              best = { ids: ids, group: group };
+                (ids.length === best.ids.length && lines < best.lines) ||
+                (ids.length === best.ids.length && lines === best.lines &&
+                 group.length > best.group.length)) {
+              best = { ids: ids, group: group, lines: lines };
             }
           });
           return best;

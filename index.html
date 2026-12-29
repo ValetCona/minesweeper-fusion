@@ -28,7 +28,7 @@
         --ink-dim: #68737d;
         --accent: #2563c9;
         --danger: #d92c1c;
-        --hint-bg: color-mix(in srgb, #2da44e 48%, transparent);
+        --hint-frame: #1f9d4d;
         --hint-ink: #0e5f2c;
         --hint-premise-bg: color-mix(in srgb, #e6b800 30%, transparent);
         --flag: #e0311e;
@@ -58,8 +58,8 @@
           --ink: #e8ebee;
           --ink-dim: #9aa3ab;
           --accent: #6ea8ff;
-          --hint-bg: color-mix(in srgb, #2da44e 55%, transparent);
-          --hint-ink: #dcffe6;
+          --hint-frame: #4cc36e;
+          --hint-ink: #a7f3c0;
           --hint-premise-bg: color-mix(in srgb, #e6b800 38%, transparent);
           --btn-face: #23282e;
           --seg-active: #e8ebee;
@@ -545,14 +545,18 @@
       /* Temporary overlays from the hint button: green marks the
          cells one premise set forces (14MV style, with a "!"),
          yellow marks the premises themselves — opened number
-         cells and Picross hint lines. Pure class toggles on top
-         of the normal faces: the green sits over a memo wash but
-         never replaces the cell's own content, and removing the
-         classes restores the exact prior display. The rules sit
-         late in the sheet so they win over the hover, memo and
-         open faces while they last. */
-      .cell.hint-target { background: var(--hint-bg); }
-      .cell.hint-target:hover:not(.open):not(.flagged) { background: var(--hint-bg); }
+         cells and Picross hint lines. The green target is a
+         frame only (inset box-shadow), never a fill, so a memo
+         wash (blue/red) underneath stays fully visible and the
+         player can keep annotating case splits while the hint
+         is shown. The frame sits at the cell's outer edge
+         (0-3px), while the memo-origin ring sits further in
+         (inset 3px + 3px border), so the two never overlap.
+         Yellow premises keep their fill: those cells are
+         already open (or are hint lines), so no memo competes
+         with them. Removing the classes restores the exact
+         prior display. */
+      .cell.hint-target { box-shadow: inset 0 0 0 3px var(--hint-frame); }
       .cell.hint-target::before {
         content: "!";
         position: absolute;

@@ -269,23 +269,24 @@
       .memo-btn[aria-pressed="true"]:hover { background: var(--seg-active); color: var(--seg-active-ink); }
       /* While memo mode is on, the panel frame carries a faint
          accent ring so the locked board reads as "annotating".
-         On top of the static ring, the frame breathes: the ring
-         colour and a soft outer glow pulse slowly (~3s cycle,
-         modest amplitude — a swell, not a blink) so the mode is
-         unmistakable at a glance. Leaving memo mode removes the
-         class, so the animation stops with it. Under
+         On top of the static ring, a second ring radiates
+         outward from the frame and fades away, sonar-style
+         (1.4s ease-out, repeating — the same treatment as the
+         FF14 macro tool's guide-pulse), so the mode is
+         unmistakable at a glance. Leaving memo mode removes
+         the class, so the animation stops with it. Under
          prefers-reduced-motion the pulse is dropped and only
          the static ring change remains. */
       .panel.memo-on {
-        box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 10%, transparent), 0 1px 6px var(--shadow);
-        animation: memo-pulse 3s ease-in-out infinite;
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 6px var(--shadow);
+        animation: memo-pulse 1.4s ease-out infinite;
       }
       @keyframes memo-pulse {
-        0%, 100% {
-          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 10%, transparent), 0 1px 6px var(--shadow);
+        0% {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 6px var(--shadow);
         }
-        50% {
-          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 58%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 24%, transparent), 0 1px 6px var(--shadow);
+        100% {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 14px transparent, 0 1px 6px var(--shadow);
         }
       }
       @media (prefers-reduced-motion: reduce) {

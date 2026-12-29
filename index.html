@@ -1495,7 +1495,9 @@
         }
 
         function hintSpan(v) {
-          return v === null ? '<span class="hint-q">?</span>' : '<span class="hint-num">' + v + '</span>';
+          // "?" spans carry hint-num too, so a spent "?" hint fades
+          // with the same .done rule as a spent number.
+          return v === null ? '<span class="hint-num hint-q">?</span>' : '<span class="hint-num">' + v + '</span>';
         }
 
         var rowHintEls = [];
@@ -1637,10 +1639,14 @@
           return out;
         }
 
-        // Per-number Picross dimming: a hint number is spent AND
-        // pinned down when its run covers exactly the same cells in
-        // every consistent placement and those cells are all flagged
-        // already. "?" runs (unknown length) never fade on their own.
+        // Per-hint Picross dimming: a hint is spent AND pinned down
+        // when its run covers exactly the same cells in every
+        // consistent placement and those cells are all flagged
+        // already. "?" runs follow the same rule: their length is
+        // enumerated as a wildcard, so a "?" fades once every
+        // placement agrees on its span (position and length) and
+        // that span is fully flagged — the true length is never
+        // consulted.
         function determinedRuns(hints, states) {
           var k = hints.length;
           var result = [];
@@ -1649,7 +1655,7 @@
           var a = analyzeLine(hints, states);
           if (!a.found) return result; // no consistent placement (a flag is wrong somewhere): fade nothing
           for (i = 0; i < k; i++) {
-            if (!a.agree[i] || hints[i] === null) continue;
+            if (!a.agree[i]) continue;
             var allFlagged = true;
             for (j = a.spans[i][0]; j < a.spans[i][0] + a.spans[i][1]; j++) {
               if (states[j] !== 1) { allFlagged = false; break; }
@@ -1747,11 +1753,14 @@
           // cells are still around it, the number can still be chorded,
           // so it stays at full strength. A 0 counts too: it is spent
           // once every neighbour is open (0 flags around it, nothing
-          // closed left), which the same condition expresses.
+          // closed left), which the same condition expresses. An
+          // opened "?" cell has no count to check against, so it is
+          // spent as soon as every neighbour is determined (open or
+          // flagged) — nothing around it is left to reason about.
           for (var si = 0; si < cells.length; si++) {
             var sc = cells[si];
             var satisfied = false;
-            if (sc.open && !sc.mine && !sc.qmark) {
+            if (sc.open && !sc.mine) {
               var sr = Math.floor(si / cols), scol = si % cols;
               var fc = 0;
               var hasClosed = false;
@@ -1760,7 +1769,7 @@
                 if (n.flag) fc++;
                 else if (!n.open) hasClosed = true;
               });
-              satisfied = fc === sc.count && !hasClosed;
+              satisfied = sc.qmark ? !hasClosed : (fc === sc.count && !hasClosed);
             }
             sc.el.classList.toggle('satisfied', satisfied);
           }

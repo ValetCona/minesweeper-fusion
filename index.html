@@ -392,9 +392,11 @@
         gap: 3px 4px;
       }
       .board-wrap.has-picross[data-maxruns="4"] { grid-template-columns: 76px auto; }
-      .board-wrap.has-picross[data-maxruns="5"] { grid-template-columns: 90px auto; }
+      .board-wrap.has-picross[data-maxruns="5"] { grid-template-columns: 92px auto; }
       /* No current board reaches 6 runs; kept so a future one still fits. */
-      .board-wrap.has-picross[data-maxruns="6"] { grid-template-columns: 104px auto; }
+      .board-wrap.has-picross[data-maxruns="6"] { grid-template-columns: 108px auto; }
+      .board-wrap.has-picross[data-maxruns="7"] { grid-template-columns: 118px auto; }
+      .board-wrap.has-picross[data-maxruns="8"] { grid-template-columns: 132px auto; }
       .p-corner { grid-area: corner; }
       #colHints { grid-area: colh; display: grid; column-gap: 2px; }
       #rowHints { grid-area: rowh; display: grid; row-gap: 2px; }
@@ -407,10 +409,16 @@
         width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 92px));
       }
       .board-wrap.has-picross[data-maxruns="5"] #board {
-        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 106px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 108px));
       }
       .board-wrap.has-picross[data-maxruns="6"] #board {
-        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 120px));
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 124px));
+      }
+      .board-wrap.has-picross[data-maxruns="7"] #board {
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 134px));
+      }
+      .board-wrap.has-picross[data-maxruns="8"] #board {
+        width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px - 148px));
       }
       .hint-cell {
         display: flex; align-items: center; justify-content: flex-end;
@@ -673,10 +681,14 @@
         .board-wrap.has-picross #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 68px)); }
         .board-wrap.has-picross[data-maxruns="4"] { grid-template-columns: 64px auto; }
         .board-wrap.has-picross[data-maxruns="4"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 80px)); }
-        .board-wrap.has-picross[data-maxruns="5"] { grid-template-columns: 76px auto; }
-        .board-wrap.has-picross[data-maxruns="5"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 92px)); }
-        .board-wrap.has-picross[data-maxruns="6"] { grid-template-columns: 88px auto; }
-        .board-wrap.has-picross[data-maxruns="6"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 104px)); }
+        .board-wrap.has-picross[data-maxruns="5"] { grid-template-columns: 78px auto; }
+        .board-wrap.has-picross[data-maxruns="5"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 94px)); }
+        .board-wrap.has-picross[data-maxruns="6"] { grid-template-columns: 92px auto; }
+        .board-wrap.has-picross[data-maxruns="6"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 108px)); }
+        .board-wrap.has-picross[data-maxruns="7"] { grid-template-columns: 100px auto; }
+        .board-wrap.has-picross[data-maxruns="7"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 116px)); }
+        .board-wrap.has-picross[data-maxruns="8"] { grid-template-columns: 112px auto; }
+        .board-wrap.has-picross[data-maxruns="8"] #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px - 128px)); }
         .hint-cell { font-size: 13px; gap: 5px; padding-right: 6px; }
         /* 12-column boards at phone width: shrink the hint type and
            the row-hint column so the cells keep as much of the

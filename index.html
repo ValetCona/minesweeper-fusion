@@ -271,22 +271,29 @@
          accent ring so the locked board reads as "annotating".
          On top of the static ring, a second ring radiates
          outward from the frame and fades away, sonar-style
-         (1.4s ease-out, repeating — the same treatment as the
-         FF14 macro tool's guide-pulse), so the mode is
-         unmistakable at a glance. Leaving memo mode removes
-         the class, so the animation stops with it. Under
+         (the same treatment as the FF14 macro tool's
+         guide-pulse), so the mode is unmistakable at a glance.
+         The cycle is a calm 3.2s: the ring finishes radiating
+         to 8px within the first ~35% (~1.1s), then stays
+         invisible for the remaining ~65% as a quiet pause
+         before the next pulse, so it stays easy on the eyes
+         during long sessions. Leaving memo mode removes the
+         class, so the animation stops with it. Under
          prefers-reduced-motion the pulse is dropped and only
          the static ring change remains. */
       .panel.memo-on {
         box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 6px var(--shadow);
-        animation: memo-pulse 1.4s ease-out infinite;
+        animation: memo-pulse 3.2s ease-out infinite;
       }
       @keyframes memo-pulse {
         0% {
           box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 55%, transparent), 0 1px 6px var(--shadow);
         }
+        35% {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 8px transparent, 0 1px 6px var(--shadow);
+        }
         100% {
-          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 14px transparent, 0 1px 6px var(--shadow);
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 38%, transparent), 0 0 0 8px transparent, 0 1px 6px var(--shadow);
         }
       }
       @media (prefers-reduced-motion: reduce) {

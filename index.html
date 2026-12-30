@@ -31,6 +31,7 @@
         --hint-frame: color-mix(in srgb, #1f9d4d 55%, transparent);
         --hint-ink: #0e5f2c;
         --hint-premise-bg: color-mix(in srgb, #e6b800 30%, transparent);
+        --memo-mid: #dfa400;
         --flag: #e0311e;
         --btn-face: #ffffff;
         --seg-active: #2e3338;
@@ -61,6 +62,7 @@
           --hint-frame: color-mix(in srgb, #4cc36e 55%, transparent);
           --hint-ink: #a7f3c0;
           --hint-premise-bg: color-mix(in srgb, #e6b800 38%, transparent);
+          --memo-mid: #f0c41e;
           --btn-face: #23282e;
           --seg-active: #e8ebee;
           --seg-active-ink: #22262b;
@@ -524,31 +526,30 @@
       .cell .qglyph { color: var(--ink-dim); }
 
       /* ---------- memo marks (hypothesis annotations) ---------- */
-      /* Pure annotations: a translucent wash over the closed cell —
-         red for a mine hypothesis, blue for a safe hypothesis.
-         Deliberately unlike a real flag (no icon), and they never
-         feed the counter, chording, or win/lose logic. */
-      .cell.memo-mine { background: color-mix(in srgb, var(--danger) 30%, var(--cell)); }
-      .cell.memo-safe { background: color-mix(in srgb, var(--accent) 30%, var(--cell)); }
-      .cell.memo-mine:hover:not(.open):not(.flagged) { background: color-mix(in srgb, var(--danger) 44%, var(--cell)); }
-      .cell.memo-safe:hover:not(.open):not(.flagged) { background: color-mix(in srgb, var(--accent) 44%, var(--cell)); }
-      /* Origin (hypothesis starting point): a ring inside the cell.
-         Shape carries "is origin", colour carries the value — so
-         the ring uses exactly the mark's colour (blue = safe
-         hypothesis origin, red = mine hypothesis origin) and no
-         new colour mapping has to be remembered. Only one cell
-         per board carries it at a time. */
-      .cell.memo-origin::after {
-        content: "";
-        position: absolute;
-        inset: 3px;
-        border: 3px solid transparent;
-        border-radius: 3px;
-        pointer-events: none;
-        box-sizing: border-box;
-      }
-      .cell.memo-safe.memo-origin::after { border-color: var(--accent); }
-      .cell.memo-mine.memo-origin::after { border-color: var(--danger); }
+      /* Pure annotations: each closed cell carries up to four
+         independent corner memos, drawn as a triangle in the
+         corner they belong to (an SVG layer over the cell face,
+         built by renderCell). Colour carries the assumed value —
+         blue = safe hypothesis, yellow = undecided / branch
+         point, red = mine hypothesis — deliberately unlike a
+         real flag (no icon), and they never feed the counter,
+         chording, or win/lose logic. */
+      .cell svg.memo-layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+      .memo-tri-safe { fill: var(--accent); }
+      .memo-tri-mid { fill: var(--memo-mid); }
+      .memo-tri-mine { fill: var(--danger); }
+      /* Origin (hypothesis starting point): a small frame inside
+         the marked corner. Shape carries "is origin", colour
+         carries the value — the frame uses exactly that corner
+         mark's colour (blue / yellow / red), drawn over a
+         cell-face-coloured halo so the line stays visible where
+         it crosses its own same-coloured triangle. Only one
+         corner per board carries it at a time. */
+      .memo-origin-halo { fill: none; stroke: var(--cell-open); }
+      .memo-origin-line { fill: none; }
+      .memo-origin-safe { stroke: var(--accent); }
+      .memo-origin-mid { stroke: var(--memo-mid); }
+      .memo-origin-mine { stroke: var(--danger); }
       /* In memo mode the determined-hint click affordance is off. */
       .board-wrap.memo-on .hint-cell.openable { cursor: default; }
       .board-wrap.memo-on .hint-cell.openable:hover { background: transparent; }
@@ -558,12 +559,10 @@
          cells one premise set forces (14MV style, with a "!"),
          yellow marks the premises themselves — opened number
          cells and Picross hint lines. The green target is a
-         frame only (inset box-shadow), never a fill, so a memo
-         wash (blue/red) underneath stays fully visible and the
+         frame only (inset box-shadow), never a fill, so the
+         corner memo triangles underneath stay visible and the
          player can keep annotating case splits while the hint
-         is shown. The frame sits at the cell's outer edge
-         (0-3px), while the memo-origin ring sits further in
-         (inset 3px + 3px border), so the two never overlap.
+         is shown.
          Yellow premises keep their fill: those cells are
          already open (or are hint lines), so no memo competes
          with them. Removing the classes restores the exact
@@ -1481,40 +1480,66 @@
         var mode = 'dig';      // 'dig' | 'flag'
         var clearedBoards = {}; // session-only set of cleared boards (for the ✓ badge)
         // Memo mode (14MV style): while on, the board is locked and
-        // tapping a closed, unflagged cell cycles a hypothesis mark
-        // (stored as 0 none, 1 mine, 2 safe). The forward cycle runs
-        // none -> safe (blue) -> mine (red) -> none, since safe
-        // hypotheses are the common case; right-click cycles in
-        // reverse, so any state is one click from either of the
-        // other two. A marked cell can also carry the "origin"
-        // ring — the starting point of a hypothesis chain. Colour
-        // keeps meaning the assumed value, shape (the ring) means
-        // "origin": a blue ring is an origin assumed safe, a red
-        // ring an origin assumed mine. Only one origin per board;
-        // long-press (mouse or touch) on a marked cell toggles it.
-        // Marks and the origin are pure annotations — stored per
-        // board for the session, shown whether memo mode is on or
-        // off, and wiped when that board is reset.
+        // tapping a closed, unflagged cell cycles a hypothesis
+        // mark on ONE corner of the cell — the quadrant tapped
+        // (the cell split in four by a cross) decides which of
+        // the four corners (0 top-left, 1 top-right, 2 bottom-
+        // left, 3 bottom-right) is cycled, and the other corners
+        // are untouched. Each corner's mark is a value (0 none,
+        // 1 mine, 2 safe, 3 undecided) drawn as a triangle in
+        // that corner: red = mine hypothesis, blue = safe
+        // hypothesis, yellow = undecided / branch point. The
+        // forward cycle runs none -> safe (blue) -> undecided
+        // (yellow) -> mine (red) -> none (MEMO_CYCLE below);
+        // right-click cycles in reverse. A marked corner can
+        // also carry the "origin" frame — the starting point of
+        // a hypothesis chain: shape (the frame) means "origin",
+        // colour keeps meaning that corner's assumed value.
+        // Only one origin corner per board; long-press (mouse or
+        // touch) on a marked corner toggles it, moving it from
+        // wherever it was. Marks and the origin are pure
+        // annotations — stored per board for the session, shown
+        // whether memo mode is on or off, and wiped when that
+        // board is reset.
         var memoMode = false;
-        var memoStore = {};    // 'pic'+idx -> array of per-cell memo values
-        var memoOriginStore = {}; // 'pic'+idx -> origin cell index (or absent)
+        var memoStore = {};    // 'pic'+idx -> array of per-cell [tl,tr,bl,br] memo values
+        var memoOriginStore = {}; // 'pic'+idx -> origin code (cell index * 4 + corner) (or absent)
+        var MEMO_CYCLE = [0, 2, 3, 1]; // none -> safe -> undecided -> mine -> none
+        var CORNER_NAMES = ['左上', '右上', '左下', '右下'];
+        var MEMO_VALUE_NAMES = { 1: '地雷', 2: '安全', 3: '未確定' };
+        var MEMO_VALUE_CLASS = { 1: 'mine', 2: 'safe', 3: 'mid' };
+        function cellHasMemo(cell) {
+          return cell.originCorner >= 0 || cell.memos[0] !== 0 || cell.memos[1] !== 0 || cell.memos[2] !== 0 || cell.memos[3] !== 0;
+        }
+        function clearCellMemo(cell) {
+          cell.memos = [0, 0, 0, 0];
+          cell.originCorner = -1;
+        }
 
         /* ---------------- read-only snapshot ---------------- */
         // The camera button serialises the current position into
         // the URL hash and opens the same page in a new tab with
         // it: board index, game state (playing / won / lost), the
-        // detonated cell on a loss, and 5 bits per cell (open,
-        // flag, memo value in 2 bits, origin ring) — at most
-        // 4 + 90 bytes for a 144-cell board, base64url-encoded.
-        // The special expand board uses version 4 instead: byte 1
-        // carries the SPECIAL_POOL index (0-31, across all three
-        // tiers) instead of the board index, one extra header byte
+        // detonated cell on a loss, and per cell its open / flag
+        // bits, the four corner memos (2 bits each) and the
+        // corner-origin bits (1 per corner, 4 total) —
+        // base64url-encoded.
+        // Current formats: version 5 for normal boards, version 6
+        // for the special expand board (byte 1 carries the
+        // SPECIAL_POOL index (0-31, across all three tiers)
+        // instead of the board index, one extra header byte
         // carries the phase, and only that phase's cells are
-        // serialised (see encodeSnapshot). Older special-board
-        // versions are still accepted on decode: version 3 is the
-        // same layout against the previous 24-board pool
-        // (LEGACY_POOL), and version 2 predates the pool entirely,
-        // against the legacy single board (LEGACY_SPECIAL).
+        // serialised — see encodeSnapshot). Older versions are
+        // still accepted on decode, with 5 bits per cell (open,
+        // flag, one whole-cell memo value in 2 bits, origin
+        // ring): version 1 (normal boards), version 4 (the same
+        // special layout as 6 against the current pool), version
+        // 3 (the previous 24-board pool, LEGACY_POOL) and version
+        // 2 (predating the pool entirely, the legacy single board
+        // LEGACY_SPECIAL). An old whole-cell memo value keeps its
+        // meaning (1 mine / red, 2 safe / blue) and is loaded as
+        // that cell's bottom-left corner memo, its origin ring
+        // as the bottom-left corner's origin.
         // A page opened with a #snap= hash renders that position
         // frozen: selectors and controls are hidden (CSS), the
         // board ignores the pointer (CSS), and every mutating
@@ -1526,16 +1551,18 @@
         function encodeSnapshot() {
           var boom = -1;
           cells.forEach(function (cell, i) { if (cell.el.classList.contains('boom')) boom = i; });
-          // Version 4 is only for the special expand board: byte 1
+          // Version 6 is only for the special expand board: byte 1
           // is the board's index into SPECIAL_POOL (0-31, across
           // all three tiers), and the header gains a phase byte —
           // phase 0 serialises just the 8x8 cells (a phase-1
           // snapshot carries no 16x16 information at all), phase 1
-          // the full 256. Normal boards keep the version 1 format
-          // byte-for-byte.
+          // the full 256. Normal boards use version 5. Per cell:
+          // open (1), flag (1), the four corner memos in corner
+          // order (2 bits each), then one origin bit per corner
+          // (at most one set on the whole board).
           var bytes = picIdx === SPECIAL_IDX
-            ? [4, currentPoolIndex, over ? (won ? 1 : 2) : 0, boom + 1, specialPhase]
-            : [1, picIdx, over ? (won ? 1 : 2) : 0, boom + 1];
+            ? [6, currentPoolIndex, over ? (won ? 1 : 2) : 0, boom + 1, specialPhase]
+            : [5, picIdx, over ? (won ? 1 : 2) : 0, boom + 1];
           var cur = 0, used = 0;
           function push(value, n) {
             for (var i = n - 1; i >= 0; i--) {
@@ -1546,8 +1573,8 @@
           cells.forEach(function (cell) {
             push(cell.open ? 1 : 0, 1);
             push(cell.flag ? 1 : 0, 1);
-            push(cell.memo, 2);
-            push(cell.origin ? 1 : 0, 1);
+            for (var k = 0; k < 4; k++) push(cell.memos[k], 2);
+            for (var k2 = 0; k2 < 4; k2++) push(cell.originCorner === k2 ? 1 : 0, 1);
           });
           if (used) bytes.push(cur << (8 - used));
           var bin = '';
@@ -1563,20 +1590,24 @@
             for (var i = 0; i < bin.length; i++) bytes.push(bin.charCodeAt(i));
             if (bytes.length < 4) return null;
             var headerLen, board, phase, poolIndex, legacy, legacyPool;
-            if (bytes[0] === 1) {
+            // Versions 5/6 carry the four corner memos (14 bits
+            // per cell); versions 1-4 carry the old whole-cell
+            // memo (5 bits per cell).
+            var cornerFormat = bytes[0] === 5 || bytes[0] === 6;
+            if (bytes[0] === 1 || bytes[0] === 5) {
               if (bytes[1] < 0 || bytes[1] >= PICROSS_BOARDS.length) return null;
               board = PICROSS_BOARDS[bytes[1]];
               if (board.special) return null;
               headerLen = 4;
-            } else if (bytes[0] === 2 || bytes[0] === 3 || bytes[0] === 4) {
+            } else if (bytes[0] === 2 || bytes[0] === 3 || bytes[0] === 4 || bytes[0] === 6) {
               // Special expand board only: header byte 4 is the
               // phase, and the cells belong to that phase's board
               // alone. Version 2 predates the pool — byte 1 is the
               // board index and the position belongs to the legacy
               // single board (LEGACY_SPECIAL). Version 3 names a
               // board of the previous 24-board pool directly: byte
-              // 1 is its LEGACY_POOL index. Version 4 names the
-              // current pool: byte 1 is its SPECIAL_POOL index
+              // 1 is its LEGACY_POOL index. Versions 4 and 6 name
+              // the current pool: byte 1 is its SPECIAL_POOL index
               // (0-31, across all three tiers).
               if (bytes.length < 5) return null;
               phase = bytes[4];
@@ -1600,7 +1631,8 @@
               headerLen = 5;
             } else return null;
             var total = board.rows * board.cols;
-            if (bytes.length < headerLen + Math.ceil(total * 5 / 8)) return null;
+            var bitsPerCell = cornerFormat ? 14 : 5;
+            if (bytes.length < headerLen + Math.ceil(total * bitsPerCell / 8)) return null;
             var bitPos = 0;
             function read(n) {
               var v = 0;
@@ -1613,9 +1645,28 @@
             }
             var cellStates = [];
             for (var j = 0; j < total; j++) {
-              cellStates.push({ open: read(1) === 1, flag: read(1) === 1, memo: read(2), origin: read(1) === 1 });
+              if (cornerFormat) {
+                var cm = [], co = [];
+                var coOpen = read(1) === 1, coFlag = read(1) === 1;
+                for (var k = 0; k < 4; k++) cm.push(read(2));
+                for (var k2 = 0; k2 < 4; k2++) co.push(read(1) === 1);
+                cellStates.push({ open: coOpen, flag: coFlag, memos: cm, originBits: co });
+              } else {
+                // Old format, read in its original order (open,
+                // flag, memo, origin): the whole-cell memo
+                // (meaning unchanged: 1 mine, 2 safe) becomes
+                // the bottom-left corner memo, and the origin
+                // ring the bottom-left corner's origin.
+                var oOpen = read(1) === 1, oFlag = read(1) === 1;
+                var oMemo = read(2), oOrigin = read(1) === 1;
+                cellStates.push({
+                  open: oOpen, flag: oFlag,
+                  memos: [0, 0, oMemo, 0],
+                  originBits: [false, false, oOrigin, false]
+                });
+              }
             }
-            var out = { idx: bytes[0] === 1 ? bytes[1] : SPECIAL_IDX, state: bytes[2], boom: bytes[3] - 1, cells: cellStates };
+            var out = { idx: (bytes[0] === 1 || bytes[0] === 5) ? bytes[1] : SPECIAL_IDX, state: bytes[2], boom: bytes[3] - 1, cells: cellStates };
             if (phase !== undefined) out.phase = phase;
             if (poolIndex !== undefined) out.poolIndex = poolIndex;
             if (legacy) out.legacy = true;
@@ -1635,7 +1686,7 @@
           if (typeof data.poolIndex === 'number') snapshotPoolIndex = data.poolIndex;
           if (data.legacy) snapshotLegacy = true;
           if (data.legacyPool) snapshotLegacyPool = true;
-          // A version-4 snapshot also selects its board's tier, so
+          // A version-4/6 snapshot also selects its board's tier, so
           // the (hidden) selector state matches the frozen board.
           if (!data.legacy && !data.legacyPool && typeof data.poolIndex === 'number') {
             currentTier = tierOfPoolIndex(data.poolIndex).key;
@@ -2878,8 +2929,9 @@
           started = true; over = false; won = false;
           flagsUsed = 0; openCount = 0;
           cells = [];
-          // Reset (the reset button) wipes this board's memo marks
-          // and its origin ring; arriving via the selector keeps them.
+          // Reset (the reset button) wipes this board's corner
+          // memos and its origin frame; arriving via the selector
+          // keeps them.
           if (clearMemo) {
             delete memoStore[memoKey()]; delete memoOriginStore[memoKey()];
             if (picIdx === SPECIAL_IDX) {
@@ -2896,7 +2948,7 @@
           boardEl.innerHTML = '';
           for (var r = 0; r < rows; r++) {
             for (var c = 0; c < cols; c++) {
-              var cell = { mine: false, open: false, flag: false, count: 0, qmark: false, memo: 0, origin: false, el: null };
+              var cell = { mine: false, open: false, flag: false, count: 0, qmark: false, memos: [0, 0, 0, 0], originCorner: -1, el: null };
               var btn = document.createElement('button');
               btn.type = 'button';
               btn.className = 'cell';
@@ -3002,22 +3054,31 @@
               }
             });
           }
-          // Restore this board's memo marks (kept per board for the
-          // session). Marks only ever sit on closed, unflagged cells.
+          // Restore this board's corner memo marks (kept per board
+          // for the session). Marks only ever sit on closed,
+          // unflagged cells.
           if (savedMemos) {
             for (var mi = 0; mi < cells.length && mi < savedMemos.length; mi++) {
-              if (savedMemos[mi] && !cells[mi].open) {
-                cells[mi].memo = savedMemos[mi];
+              var sm = savedMemos[mi];
+              // Defensive: a bare number is the pre-corner
+              // whole-cell value — read it as the bottom-left
+              // corner, exactly like old snapshots.
+              if (typeof sm === 'number') sm = [0, 0, sm, 0];
+              if (sm && (sm[0] || sm[1] || sm[2] || sm[3]) && !cells[mi].open) {
+                cells[mi].memos = [sm[0] || 0, sm[1] || 0, sm[2] || 0, sm[3] || 0];
                 renderCell(cells[mi]);
               }
             }
           }
-          // Restore this board's origin ring (at most one cell). It
-          // only survives if that cell still carries a mark.
-          if (typeof savedOrigin === 'number' && savedOrigin >= 0 && savedOrigin < cells.length
-              && cells[savedOrigin].memo && !cells[savedOrigin].open) {
-            cells[savedOrigin].origin = true;
-            renderCell(cells[savedOrigin]);
+          // Restore this board's origin frame (at most one corner
+          // of one cell; the store holds cell index * 4 + corner).
+          // It only survives if that corner still carries a mark.
+          if (typeof savedOrigin === 'number' && savedOrigin >= 0) {
+            var soCell = Math.floor(savedOrigin / 4), soCorner = savedOrigin % 4;
+            if (soCell < cells.length && cells[soCell].memos[soCorner] && !cells[soCell].open) {
+              cells[soCell].originCorner = soCorner;
+              renderCell(cells[soCell]);
+            }
           }
           // No clear-time / best display: the message area stays
           // empty, win or lose.
@@ -3048,9 +3109,6 @@
           el.classList.toggle('open', cell.open);
           el.classList.toggle('flagged', cell.flag && !cell.open);
           el.classList.toggle('num', cell.open && !cell.mine && !cell.qmark);
-          el.classList.toggle('memo-mine', !cell.open && !cell.flag && cell.memo === 1);
-          el.classList.toggle('memo-safe', !cell.open && !cell.flag && cell.memo === 2);
-          el.classList.toggle('memo-origin', !cell.open && !cell.flag && cell.memo !== 0 && !!cell.origin);
           el.className = el.className.replace(/ n\d/g, '');
           var r = Math.floor(cells.indexOf(cell) / cols), c = cells.indexOf(cell) % cols;
           if (cell.open) {
@@ -3075,60 +3133,100 @@
             el.innerHTML = FLAG_SVG;
             el.setAttribute('aria-label', (r + 1) + '行' + (c + 1) + '列 旗');
           } else {
-            el.innerHTML = '';
+            el.innerHTML = memoOverlaySvg(cell);
             var closedLabel = (r + 1) + '行' + (c + 1) + '列 未開';
-            if (cell.memo === 1) closedLabel += '（地雷の仮説メモ）';
-            else if (cell.memo === 2) closedLabel += '（安全の仮説メモ）';
-            if (cell.memo && cell.origin) closedLabel += '（起点）';
+            var memoDescs = [];
+            for (var mk = 0; mk < 4; mk++) {
+              if (cell.memos[mk]) {
+                memoDescs.push(CORNER_NAMES[mk] + 'に' + MEMO_VALUE_NAMES[cell.memos[mk]] + 'の仮説メモ' + (cell.originCorner === mk ? '（起点）' : ''));
+              }
+            }
+            if (memoDescs.length) closedLabel += '（' + memoDescs.join('・') + '）';
             el.setAttribute('aria-label', closedLabel);
           }
         }
 
+        // The corner memo layer for a closed, unflagged cell: one
+        // triangle per marked corner (legs along the cell's edges,
+        // 48% of the side), plus — on the origin corner only — a
+        // small frame just inside that corner, haloed in the cell
+        // face colour so its coloured line stays visible over its
+        // own triangle. Empty string when no corner is marked.
+        var MEMO_TRI_POINTS = [
+          '0,0 48,0 0,48',
+          '100,0 52,0 100,48',
+          '0,100 0,52 48,100',
+          '100,100 52,100 100,52'
+        ];
+        var MEMO_FRAME_POS = [[4, 4], [58, 4], [4, 58], [58, 58]];
+        function memoOverlaySvg(cell) {
+          var parts = [];
+          for (var k = 0; k < 4; k++) {
+            var v = cell.memos[k];
+            if (!v) continue;
+            parts.push('<polygon class="memo-tri-' + MEMO_VALUE_CLASS[v] + '" points="' + MEMO_TRI_POINTS[k] + '"/>');
+            if (cell.originCorner === k) {
+              var fp = MEMO_FRAME_POS[k];
+              parts.push('<rect class="memo-origin-halo" x="' + fp[0] + '" y="' + fp[1] + '" width="38" height="38" stroke-width="9"/>');
+              parts.push('<rect class="memo-origin-line memo-origin-' + MEMO_VALUE_CLASS[v] + '" x="' + fp[0] + '" y="' + fp[1] + '" width="38" height="38" stroke-width="4"/>');
+            }
+          }
+          if (!parts.length) return '';
+          return '<svg class="memo-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + parts.join('') + '</svg>';
+        }
+
         /* ---------------- memo marks ---------------- */
         function saveMemos() {
-          memoStore[memoKey()] = cells.map(function (cell) { return cell.memo; });
+          memoStore[memoKey()] = cells.map(function (cell) { return cell.memos.slice(); });
           var oi = -1;
           for (var i = 0; i < cells.length; i++) {
-            if (cells[i].origin && cells[i].memo) { oi = i; break; }
+            if (cells[i].originCorner >= 0 && cells[i].memos[cells[i].originCorner]) { oi = i * 4 + cells[i].originCorner; break; }
           }
           if (oi >= 0) memoOriginStore[memoKey()] = oi;
           else delete memoOriginStore[memoKey()];
         }
-        // Cycle a hypothesis mark on a closed, unflagged cell.
-        // Forward (tap / left click): none -> safe (blue) -> mine
-        // (red) -> none. Reverse (right click): none -> mine ->
-        // safe -> none. Either way the cycle back to none doubles
-        // as the per-cell eraser, and any state is one click from
-        // either of the other two. Open or flagged cells take no
-        // mark, and a finished board is locked even in memo mode.
-        // Cycling the origin cell recolours the ring with the
-        // mark; cycling it back to none removes the ring too.
-        function cycleMemo(r, c, dir) {
+        // Cycle one corner's hypothesis mark on a closed,
+        // unflagged cell. Forward (tap / left click) follows
+        // MEMO_CYCLE: none -> safe (blue) -> undecided (yellow)
+        // -> mine (red) -> none; reverse (right click) walks it
+        // backwards. Only the tapped corner changes — the other
+        // three corners of the same cell are untouched. The cycle
+        // back to none doubles as the per-corner eraser. Open or
+        // flagged cells take no mark, and a finished board is
+        // locked even in memo mode. Cycling the origin corner
+        // recolours its frame with the mark; cycling it back to
+        // none removes the frame too.
+        function cycleMemo(r, c, corner, dir) {
           if (over || snapshotMode) return;
           var cell = cells[idx(r, c)];
           if (cell.open || cell.flag) return;
-          // Values are 0 none, 1 mine, 2 safe: forward is +2 mod 3
-          // (0->2->1->0), reverse is +1 mod 3 (0->1->2->0).
-          cell.memo = (cell.memo + (dir < 0 ? 1 : 2)) % 3;
-          if (!cell.memo) cell.origin = false;
+          var pos = MEMO_CYCLE.indexOf(cell.memos[corner]);
+          if (pos < 0) pos = 0;
+          var step = dir < 0 ? MEMO_CYCLE.length - 1 : 1;
+          cell.memos[corner] = MEMO_CYCLE[(pos + step) % MEMO_CYCLE.length];
+          if (!cell.memos[corner] && cell.originCorner === corner) cell.originCorner = -1;
           saveMemos();
           renderCell(cell);
           tick(1600, 0.06);
         }
-        // Toggle the origin ring on a marked cell (long-press in
-        // memo mode). Only one origin per board: putting the ring
-        // on a new cell strips it from the previous one, whose
-        // colour stays. An unmarked cell takes no ring — the
-        // origin always carries its assumed value as its colour.
-        function toggleMemoOrigin(r, c) {
+        // Toggle the origin frame on a marked corner (long-press
+        // in memo mode, on that corner's quadrant). Only one
+        // origin per board: putting the frame on a new corner
+        // strips it from the previous one, whose marks stay. An
+        // unmarked corner takes no frame — the origin always
+        // carries its assumed value as its colour.
+        function toggleMemoOrigin(r, c, corner) {
           if (over || snapshotMode) return;
           var cell = cells[idx(r, c)];
-          if (cell.open || cell.flag || !cell.memo) return;
-          var wasOrigin = !!cell.origin;
+          if (cell.open || cell.flag || !cell.memos[corner]) return;
+          var wasOrigin = cell.originCorner === corner;
           cells.forEach(function (other) {
-            if (other !== cell && other.origin) { other.origin = false; renderCell(other); }
+            if (other.originCorner >= 0) {
+              other.originCorner = -1;
+              if (other !== cell) renderCell(other);
+            }
           });
-          cell.origin = !wasOrigin;
+          cell.originCorner = wasOrigin ? -1 : corner;
           saveMemos();
           renderCell(cell);
           tick(1900, 0.06);
@@ -3146,7 +3244,7 @@
           if (over || snapshotMode) return;
           sndReveal();
           cells.forEach(function (cell) {
-            if (cell.memo || cell.origin) { cell.memo = 0; cell.origin = false; renderCell(cell); }
+            if (cellHasMemo(cell)) { clearCellMemo(cell); renderCell(cell); }
           });
           delete memoStore[memoKey()];
           delete memoOriginStore[memoKey()];
@@ -3158,6 +3256,9 @@
           var cell = cells[idx(r, c)];
           if (cell.open) return;
           clearHintHighlight();
+          // A state change wipes the cell's corner memos and its
+          // origin frame, as the old whole-cell marks were wiped.
+          if (cellHasMemo(cell)) { clearCellMemo(cell); saveMemos(); }
           cell.flag = !cell.flag;
           flagsUsed += cell.flag ? 1 : -1;
           renderCell(cell);
@@ -3173,6 +3274,10 @@
           var i = idx(r, c);
           var cell = cells[i];
           if (cell.open || cell.flag || cell.mine) return;
+          // Opening wipes the cell's corner memos and its origin
+          // frame; the action-level callers (reveal / chord /
+          // openLine) persist the wipe with saveMemos.
+          clearCellMemo(cell);
           // A qcell cell opens as "?" instead of showing its
           // count: it becomes a qmark cell at this moment, so
           // rendering, chording, the satisfied fade, the press
@@ -3191,6 +3296,7 @@
           clearHintHighlight();
           if (cell.mine) { loseGame(r, c); return; }
           openSingle(r, c);
+          saveMemos();
           updateHintStates();
           sndReveal();
           checkWin();
@@ -3211,10 +3317,12 @@
           if (!closed.length || closed.length !== remaining) return false;
           clearHintHighlight();
           closed.forEach(function (n) {
+            clearCellMemo(n);
             n.flag = true;
             flagsUsed++;
             renderCell(n);
           });
+          saveMemos();
           updateCounter();
           updateHintStates();
           sndFlag();
@@ -3240,6 +3348,7 @@
             }
           });
           if (hitMine) { loseGame(hitMine[0], hitMine[1]); return; }
+          saveMemos();
           updateHintStates();
           sndReveal();
           checkWin();
@@ -3275,6 +3384,7 @@
             else openSingle(p[0], p[1]);
           });
           if (hitMine) { loseGame(hitMine[0], hitMine[1]); return; }
+          saveMemos();
           updateHintStates();
           sndReveal();
           checkWin();
@@ -3321,8 +3431,7 @@
           try { reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
           function flagOne(cell) {
             cell.flag = true;
-            cell.memo = 0;
-            cell.origin = false;
+            clearCellMemo(cell);
             flagsUsed++;
             renderCell(cell);
             sndFlag();
@@ -4118,9 +4227,10 @@
         // board's counts (boundary numbers can grow) — except
         // the phase-1 "?" givens, which stay "?" cells (see the
         // phase-2 qmark derivation in newGame) — and flags stay
-        // flagged. Memos and the origin ring are remapped
-        // r*8+c -> r*16+c into the phase-2 memo store before the
-        // rebuild, so the normal restore path picks them up.
+        // flagged. Corner memos and the origin corner are
+        // remapped r*8+c -> r*16+c into the phase-2 memo store
+        // before the rebuild, so the normal restore path picks
+        // them up.
         function expandToPhase2() {
           var carriedOpen = [];
           var carriedFlag = [];
@@ -4132,12 +4242,12 @@
           }
           var key1 = 'pic' + SPECIAL_IDX + 'p1';
           var newMemos = [];
-          for (i = 0; i < 256; i++) newMemos.push(0);
+          for (i = 0; i < 256; i++) newMemos.push([0, 0, 0, 0]);
           var newOrigin = -1;
           for (r = 0; r < 8; r++) for (c = 0; c < 8; c++) {
             var oc = cells[r * 8 + c];
-            if (oc.memo && !oc.open && !oc.flag) newMemos[r * 16 + c] = oc.memo;
-            if (oc.origin && oc.memo) newOrigin = r * 16 + c;
+            if (cellHasMemo(oc) && !oc.open && !oc.flag) newMemos[r * 16 + c] = oc.memos.slice();
+            if (oc.originCorner >= 0 && oc.memos[oc.originCorner]) newOrigin = (r * 16 + c) * 4 + oc.originCorner;
           }
           memoStore[key1] = newMemos;
           if (newOrigin >= 0) memoOriginStore[key1] = newOrigin;
@@ -4161,7 +4271,7 @@
           syncHintButton();
           cells.forEach(function (cell, i) {
             var cr = Math.floor(i / cols), cc = i % cols;
-            if (cell.mine && !cell.flag) { cell.open = true; renderCell(cell); }
+            if (cell.mine && !cell.flag) { clearCellMemo(cell); cell.open = true; renderCell(cell); }
             else if (!cell.mine && cell.flag) {
               cell.el.classList.add('wrongflag');
               cell.el.innerHTML = '<span style="position:relative;display:block;width:100%;height:100%">' + MINE_SVG + '<span style="position:absolute;inset:0">' + CROSS_SVG + '</span></span>';
@@ -4203,6 +4313,21 @@
           if (!t) return null;
           return { r: parseInt(t.dataset.r, 10), c: parseInt(t.dataset.c, 10) };
         }
+        // Which corner of the cell an event falls on: the cell is
+        // split into four quadrants by a cross (generous hit
+        // boxes — a whole quadrant per corner), and the quadrant
+        // decides the corner memo it acts on. 0 top-left,
+        // 1 top-right, 2 bottom-left, 3 bottom-right.
+        function cornerFromEvent(e) {
+          var t = e.target;
+          while (t && !(t.classList && t.classList.contains('cell'))) t = t.parentNode;
+          if (!t || !t.getBoundingClientRect) return 2;
+          var rect = t.getBoundingClientRect();
+          if (!rect.width || !rect.height) return 2;
+          var right = (e.clientX - rect.left) >= rect.width / 2;
+          var bottom = (e.clientY - rect.top) >= rect.height / 2;
+          return (bottom ? 2 : 0) + (right ? 1 : 0);
+        }
 
         boardEl.addEventListener('contextmenu', function (e) { e.preventDefault(); });
         // Same suppression on the whole wrap (hint areas and the
@@ -4235,11 +4360,11 @@
         boardEl.addEventListener('pointerdown', function (e) {
           var pos = cellFromEvent(e);
           if (!pos) return;
-          // In memo mode a right click cycles the mark in reverse
-          // (the context menu itself is suppressed above); outside
-          // memo mode it flags, as before.
+          // In memo mode a right click cycles that corner's mark
+          // in reverse (the context menu itself is suppressed
+          // above); outside memo mode it flags, as before.
           if (memoMode) {
-            if (e.pointerType === 'mouse' && e.button === 2) cycleMemo(pos.r, pos.c, -1);
+            if (e.pointerType === 'mouse' && e.button === 2) cycleMemo(pos.r, pos.c, cornerFromEvent(e), -1);
             return;
           }
           if (e.pointerType === 'mouse') {
@@ -4253,13 +4378,15 @@
 
         // Long-press = the secondary action. Outside memo mode it
         // flags (touch / pen only, as before). Inside memo mode it
-        // toggles the origin ring on a marked cell — for mouse and
-        // touch alike — replacing the old touch long-press reverse
-        // cycle (PC keeps reverse on right-click). A long-press on
-        // an unmarked cell does nothing, but still counts as a
-        // long-press: tap is handled on 'click' (fires after
-        // pointerup), and if a long-press already fired, the click
-        // that follows is swallowed so the colour never cycles.
+        // toggles the origin frame on the marked corner under the
+        // press (the quadrant where the press started decides the
+        // corner) — for mouse and touch alike — replacing the old
+        // touch long-press reverse cycle (PC keeps reverse on
+        // right-click). A long-press on an unmarked corner does
+        // nothing, but still counts as a long-press: tap is
+        // handled on 'click' (fires after pointerup), and if a
+        // long-press already fired, the click that follows is
+        // swallowed so the colour never cycles.
         var lpTimer = null, lpFired = false, lpPos = null;
         var lpStartX = 0, lpStartY = 0, lpPointerId = null;
         boardEl.addEventListener('pointerdown', function (e) {
@@ -4269,6 +4396,7 @@
           if (isMouse && e.button !== 0) return; // right-click: reverse cycle, handled on pointerdown above
           lpPos = cellFromEvent(e);
           if (!lpPos) return;
+          lpPos.corner = cornerFromEvent(e);
           lpStartX = e.clientX; lpStartY = e.clientY;
           lpPointerId = e.pointerId;
           // Keep this press's pointer events flowing to the cell
@@ -4287,7 +4415,7 @@
             lpTimer = null;
             lpFired = true;
             clearPress();
-            if (memoMode) toggleMemoOrigin(lpPos.r, lpPos.c);
+            if (memoMode) toggleMemoOrigin(lpPos.r, lpPos.c, lpPos.corner);
             else toggleFlag(lpPos.r, lpPos.c);
             if (navigator.vibrate) navigator.vibrate(15);
           }, 420);
@@ -4317,7 +4445,7 @@
           var pos = cellFromEvent(e);
           if (!pos) return;
           if (lpFired) { lpFired = false; return; }
-          if (memoMode) { cycleMemo(pos.r, pos.c); return; }
+          if (memoMode) { cycleMemo(pos.r, pos.c, cornerFromEvent(e)); return; }
           var cell = cells[idx(pos.r, pos.c)];
           if (mode === 'flag' && !cell.open) { toggleFlag(pos.r, pos.c); return; }
           if (cell.open) chord(pos.r, pos.c);
@@ -4410,9 +4538,12 @@
         // builds the board (givens open, counts computed); the
         // snapshot then overwrites every cell's play state and is
         // rendered through the same renderCell as the live game,
-        // so memo washes and the origin ring look identical. A
-        // lost position additionally replays loseGame's end-state
-        // dressing (wrong flags crossed out, detonated cell lit).
+        // so corner memo triangles and the corner origin frame
+        // look identical. Old-format snapshots arrive already
+        // converted by decodeSnapshot (whole-cell memo and origin
+        // as the bottom-left corner). A lost position
+        // additionally replays loseGame's end-state dressing
+        // (wrong flags crossed out, detonated cell lit).
         function applySnapshot() {
           newGame();
           var snap = snapshotData;
@@ -4429,8 +4560,15 @@
             // already flagged by newGame's derivation above.)
             if (s.open && qcellSet[i]) cell.qmark = true;
             cell.flag = s.flag && !s.open;
-            cell.memo = s.open || cell.flag ? 0 : s.memo;
-            cell.origin = cell.memo !== 0 && s.origin;
+            if (s.open || cell.flag) {
+              clearCellMemo(cell);
+            } else {
+              cell.memos = s.memos.slice();
+              cell.originCorner = -1;
+              for (var sk = 0; sk < 4; sk++) {
+                if (s.originBits[sk] && cell.memos[sk]) { cell.originCorner = sk; break; }
+              }
+            }
             if (cell.flag) flagsUsed++;
             if (cell.open) openCount++;
             renderCell(cell);

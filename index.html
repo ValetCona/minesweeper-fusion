@@ -360,6 +360,38 @@
       @media (prefers-reduced-motion: reduce) {
         .panel.memo-on { animation: none; }
       }
+      /* Clear feedback: the memo-mode pulse in yellow. Playing
+         muted, the win sound is easy to miss and the only other
+         clear signal is the small ✓ badge on the selector chip,
+         so when a board is finalized as cleared the panel frame
+         carries the same sonar ring as memo mode — same static
+         ring, same 2s cycle (radiate to 12px in the first half,
+         quiet pause in the second) — recoloured with the game's
+         yellow (--memo-mid). It runs for as long as the cleared
+         board stays on screen (finalizeClear adds the class,
+         newGame removes it), so it is still there to be noticed
+         a moment later. Declared after .memo-on so the yellow
+         wins if both classes are ever present. Under
+         prefers-reduced-motion the pulse is dropped and only
+         the static yellow ring remains. */
+      .panel.clear-on {
+        box-shadow: 0 0 0 2px color-mix(in srgb, var(--memo-mid) 55%, transparent), 0 0 0 0 color-mix(in srgb, var(--memo-mid) 65%, transparent), 0 1px 6px var(--shadow);
+        animation: clear-pulse 2s ease-out infinite;
+      }
+      @keyframes clear-pulse {
+        0% {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--memo-mid) 55%, transparent), 0 0 0 0 color-mix(in srgb, var(--memo-mid) 65%, transparent), 0 1px 6px var(--shadow);
+        }
+        50% {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--memo-mid) 55%, transparent), 0 0 0 12px transparent, 0 1px 6px var(--shadow);
+        }
+        100% {
+          box-shadow: 0 0 0 2px color-mix(in srgb, var(--memo-mid) 55%, transparent), 0 0 0 12px transparent, 0 1px 6px var(--shadow);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .panel.clear-on { animation: none; }
+      }
 
       /* ---------- board ---------- */
       .board-wrap {
@@ -3438,6 +3470,7 @@
           rows = b.rows; cols = b.cols; mineTotal = b.mines.length;
           if (clearTimer) { clearTimeout(clearTimer); clearTimer = null; }
           clearing = false;
+          panelEl.classList.remove('clear-on');
           started = true; over = false; won = false;
           flagsUsed = 0; openCount = 0;
           cells = [];
@@ -4002,8 +4035,14 @@
           updateCounter();
           updateHintStates();
           sndWin();
-          // No time display: the only clear feedback is the ✓ badge
-          // on the selector chip; the message area stays empty.
+          // Visual counterpart to the win sound, for muted play:
+          // the panel frame pulses yellow (the memo-mode ring
+          // recoloured) for as long as this cleared board stays
+          // on screen; newGame removes the class.
+          panelEl.classList.add('clear-on');
+          // No time display: besides the pulse, the clear feedback
+          // is the ✓ badge on the selector chip; the message area
+          // stays empty.
           // The special board's badge is per tier: clearing a +
           // board marks only the + chip, and so on.
           clearedBoards[picIdx === SPECIAL_IDX ? 'pic' + picIdx + ':' + currentTier : 'pic' + picIdx] = true;

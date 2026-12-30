@@ -28,17 +28,23 @@
         --ink-dim: #68737d;
         --accent: #2563c9;
         --danger: #d92c1c;
-        --hint-target-bg: color-mix(in srgb, #1f9d4d 38%, transparent);
+        --hint-target-bg: color-mix(in srgb, #1f9d4d 46%, transparent);
         --hint-premise-bg: color-mix(in srgb, #e6b800 30%, transparent);
         --memo-mid: #dfa400;
         /* Corner memo triangle fills: pale tints of the value
            colours, fully opaque — a translucent fill would
            muddy against the green hint wash. The origin outline
-           uses the full-strength colours above, one step deeper
-           than the fill, so it stays readable. */
+           sits one step toward the pale fill from the
+           full-strength colour — a 50/50 mix of the two — so
+           it reads clearly without outweighing the triangle.
+           The tri vars resolve per colour scheme, so these
+           mixes follow the scheme automatically. */
         --memo-tri-safe: #7ea6e8;
         --memo-tri-mid: #ecc44f;
         --memo-tri-mine: #f08a7a;
+        --memo-origin-safe: color-mix(in srgb, var(--accent) 50%, var(--memo-tri-safe));
+        --memo-origin-mid: color-mix(in srgb, var(--memo-mid) 50%, var(--memo-tri-mid));
+        --memo-origin-mine: color-mix(in srgb, var(--danger) 50%, var(--memo-tri-mine));
         --flag: #e0311e;
         --btn-face: #ffffff;
         --seg-active: #2e3338;
@@ -66,7 +72,7 @@
           --ink: #e8ebee;
           --ink-dim: #9aa3ab;
           --accent: #6ea8ff;
-          --hint-target-bg: color-mix(in srgb, #4cc36e 42%, transparent);
+          --hint-target-bg: color-mix(in srgb, #4cc36e 50%, transparent);
           --hint-premise-bg: color-mix(in srgb, #e6b800 38%, transparent);
           --memo-mid: #f0c41e;
           --memo-tri-safe: #8fb0e8;
@@ -557,9 +563,9 @@
          triangle. Any number of corners can carry it at once. */
       .memo-origin-halo { fill: none; stroke: var(--cell-open); stroke-linejoin: round; }
       .memo-origin-line { fill: none; stroke-linejoin: round; }
-      .memo-origin-safe { stroke: var(--accent); }
-      .memo-origin-mid { stroke: var(--memo-mid); }
-      .memo-origin-mine { stroke: var(--danger); }
+      .memo-origin-safe { stroke: var(--memo-origin-safe); }
+      .memo-origin-mid { stroke: var(--memo-origin-mid); }
+      .memo-origin-mine { stroke: var(--memo-origin-mine); }
       /* In memo mode the determined-hint click affordance is off. */
       .board-wrap.memo-on .hint-cell.openable { cursor: default; }
       .board-wrap.memo-on .hint-cell.openable:hover { background: transparent; }
@@ -3171,13 +3177,16 @@
           '100,100 67,100 100,67'
         ];
         // The origin outline: the same corner triangle with legs
-        // of 42% (against the mark's 33%), inset 1 unit from the
-        // cell edges so its stroke is not clipped by the cell.
+        // of 37% (against the mark's 33%), inset 3 units from
+        // the cell edges, with the strokes narrowed to match
+        // (halo 6, line 3 — see memoOverlaySvg) so even the
+        // halo's outer edge stays inside the cell and is never
+        // clipped by its edges.
         var MEMO_ORIGIN_POINTS = [
-          '1,1 43,1 1,43',
-          '99,1 57,1 99,43',
-          '1,99 1,57 43,99',
-          '99,99 57,99 99,57'
+          '3,3 40,3 3,40',
+          '97,3 60,3 97,40',
+          '3,97 3,60 40,97',
+          '97,97 60,97 97,60'
         ];
         function memoOverlaySvg(cell) {
           var parts = [];
@@ -3187,8 +3196,8 @@
             parts.push('<polygon class="memo-tri-' + MEMO_VALUE_CLASS[v] + '" points="' + MEMO_TRI_POINTS[k] + '"/>');
             if (cell.originCorners[k]) {
               var op = MEMO_ORIGIN_POINTS[k];
-              parts.push('<polygon class="memo-origin-halo" points="' + op + '" stroke-width="9"/>');
-              parts.push('<polygon class="memo-origin-line memo-origin-' + MEMO_VALUE_CLASS[v] + '" points="' + op + '" stroke-width="4"/>');
+              parts.push('<polygon class="memo-origin-halo" points="' + op + '" stroke-width="6"/>');
+              parts.push('<polygon class="memo-origin-line memo-origin-' + MEMO_VALUE_CLASS[v] + '" points="' + op + '" stroke-width="3"/>');
             }
           }
           if (!parts.length) return '';

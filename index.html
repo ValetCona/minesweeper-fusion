@@ -828,32 +828,32 @@
         border-radius: 16px;
         padding: 0;
         margin: auto;
-        width: min(620px, calc(100vw - 24px));
+        width: min(660px, calc(100vw - 24px));
         max-height: calc(100dvh - 40px);
         box-shadow: 0 16px 44px rgba(0, 0, 0, .28);
         overflow: hidden;
       }
       #guideDialog::backdrop { background: rgba(10, 14, 18, .48); }
-      .guide-inner { padding: 12px 18px 20px; overflow-y: auto; max-height: calc(100dvh - 40px); }
+      .guide-inner { padding: 16px 24px 28px; overflow-y: auto; max-height: calc(100dvh - 40px); }
       .guide-top { display: flex; justify-content: flex-end; }
-      .guide-sec { padding: 10px 0 6px; }
-      .guide-sec + .guide-sec { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 14px; }
-      .guide-sec-head { display: flex; align-items: center; color: var(--ink-dim); margin-bottom: 10px; }
+      .guide-sec { padding: 14px 0 10px; }
+      .guide-sec + .guide-sec { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 20px; }
+      .guide-sec-head { display: flex; align-items: center; color: var(--ink-dim); margin-bottom: 14px; }
       .guide-sec-head svg { width: 20px; height: 20px; display: block; }
-      .guide-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; }
+      .guide-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; }
       /* Two-column groups: concept (picross | minesweeper,
          vertically centred against each other) and controls
          (PC column | phone column). The column head carries
          the device icon once, so the rows inside a column no
          longer repeat it. */
-      .guide-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; align-items: center; }
+      .guide-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 24px; align-items: center; }
       .guide-cols-concept { grid-template-columns: 1.2fr .8fr; }
       .guide-cols-controls { align-items: start; }
       .guide-col { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
       .guide-col .guide-row { justify-content: center; }
-      .guide-col-head { display: flex; justify-content: center; color: var(--ink-dim); padding: 2px 0 6px; }
+      .guide-col-head { display: flex; justify-content: center; color: var(--ink-dim); padding: 4px 0 10px; }
       .guide-col-head svg { width: 26px; height: 26px; display: block; }
-      .guide-row-shared { justify-content: center; margin-top: 18px; }
+      .guide-row-shared { justify-content: center; margin-top: 26px; }
       /* Memo rows: the corner-tap intro shows two separate
          one-corner examples (top-left and bottom-right —
          the other two corners are left to inference, a
@@ -864,8 +864,8 @@
          same chain walked backwards), and the shared items
          (origin long-press, eraser) sit in one centred row
          of two groups. */
-      .guide-memo-top { display: flex; align-items: center; justify-content: center; gap: 10px 34px; flex-wrap: wrap; padding: 6px 0; margin-bottom: 16px; }
-      .g-example { display: inline-flex; align-items: center; gap: 10px; }
+      .guide-memo-top { display: flex; align-items: center; justify-content: center; gap: 12px 40px; flex-wrap: wrap; padding: 8px 0; margin-bottom: 24px; }
+      .g-example { display: inline-flex; align-items: center; gap: 12px; }
       .guide-memo-cycle { justify-content: center; }
       .guide-memo-cycle .g-mouse { width: 20px; height: 30px; }
       .guide-memo-cycle .g-tap { width: 24px; height: 24px; }
@@ -875,8 +875,8 @@
          icons sit in a fixed-width, right-aligned slot —
          both chains then start their first cell at the same
          x and every following cell lines up too. */
-      .g-cycle-lead { display: inline-flex; align-items: center; justify-content: flex-end; gap: 10px; width: 58px; flex: none; }
-      .guide-memo-bottom { display: flex; align-items: center; justify-content: center; gap: 10px 34px; flex-wrap: wrap; padding: 6px 0; margin-top: 16px; }
+      .g-cycle-lead { display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px; width: 64px; flex: none; }
+      .guide-memo-bottom { display: flex; align-items: center; justify-content: center; gap: 12px 40px; flex-wrap: wrap; padding: 8px 0; margin-top: 24px; }
       /* Mouse long-press: the held (left) button stays filled
          and a hold ring sits around the mouse's top, mirroring
          the concentric rings of the phone long-press mark. */
@@ -897,7 +897,7 @@
          between two runs reads as at least one cell, not
          exactly one — a single "3 1" row alone suggested the
          gap is always 1. */
-      .g-picross-stack { display: flex; flex-direction: column; gap: 16px; align-items: center; padding: 4px 0; }
+      .g-picross-stack { display: flex; flex-direction: column; gap: 20px; align-items: center; padding: 6px 0; }
       .g-picross { display: grid; grid-template-columns: 40px repeat(5, 30px); grid-template-rows: 18px 30px 30px; gap: 2px; }
       .g-picross .g-cell { width: 30px; height: 30px; }
       .g-pcol { display: flex; align-items: flex-end; justify-content: center; font-weight: 900; font-size: 15px; line-height: 1; padding-bottom: 3px; color: var(--ink); }
@@ -912,13 +912,13 @@
       .g-cell.open { background: var(--cell-open); box-shadow: inset 0 0 0 1px var(--cell-open-line); }
       .g-cell .g-ic { width: 78%; height: 78%; display: block; }
       .g-cell .g-overlay { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-      .g-grid3 { display: inline-grid; grid-template-columns: repeat(3, 22px); gap: 2px; }
-      .g-grid3 .g-cell { width: 22px; height: 22px; font-size: 12px; }
+      .g-grid3 { display: inline-grid; grid-template-columns: repeat(3, 30px); gap: 2px; }
+      .g-grid3 .g-cell { width: 30px; height: 30px; font-size: 15px; }
       .g-tri-safe { fill: var(--memo-tri-safe); }
       .g-tri-mid { fill: var(--memo-tri-mid); }
       .g-tri-mine { fill: var(--memo-tri-mine); }
       .g-check-path { fill: none; stroke: var(--accent); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-      .g-pair { display: inline-flex; align-items: center; gap: 6px; }
+      .g-pair { display: inline-flex; align-items: center; gap: 8px; }
       .g-loop { width: 18px; height: 18px; color: var(--ink-dim); flex: none; }
       /* Demo buttons mirror the real controls' faces: the memo
          pencil in its pressed (mode-on) look, the eraser, and
@@ -936,24 +936,26 @@
       .g-toggle-btn svg { width: 16px; height: 16px; display: block; }
       .g-toggle-btn.active { background: var(--seg-active); color: var(--seg-active-ink); }
       @media (max-width: 480px) {
-        .guide-inner { padding: 10px 12px 16px; }
+        .guide-inner { padding: 12px 14px 20px; }
         .guide-row { gap: 8px; }
         .g-cell { width: 27px; height: 27px; font-size: 14px; }
-        .guide-cols { gap: 4px 10px; }
+        .g-grid3 { grid-template-columns: repeat(3, 27px); }
+        .g-grid3 .g-cell { width: 27px; height: 27px; font-size: 14px; }
+        .guide-cols { gap: 4px 12px; }
         .guide-cols-controls .guide-row { flex-wrap: nowrap; gap: 6px; }
         .guide-cols-controls .g-arrow { width: 15px; }
         .guide-cols-concept .guide-row { gap: 6px; }
         .g-picross { grid-template-columns: 34px repeat(5, 26px); grid-template-rows: 16px 26px 26px; }
         .g-picross .g-cell { width: 26px; height: 26px; }
         .g-pcol, .g-prow { font-size: 14px; }
-        .g-picross-stack { gap: 12px; }
-        .guide-memo-top, .guide-memo-bottom { gap: 8px 18px; }
+        .g-picross-stack { gap: 16px; }
+        .guide-memo-top, .guide-memo-bottom { gap: 8px 22px; }
         .guide-memo-cycle { gap: 6px; flex-wrap: nowrap; }
         .guide-memo-cycle .g-arrow { width: 13px; }
         .g-cycle-lead { width: 50px; gap: 6px; }
-        .guide-memo-top { margin-bottom: 12px; }
-        .guide-memo-bottom { margin-top: 12px; }
-        .guide-row-shared { margin-top: 14px; }
+        .guide-memo-top { margin-bottom: 18px; }
+        .guide-memo-bottom { margin-top: 18px; }
+        .guide-row-shared { margin-top: 20px; }
       }
 
       /* Result readout: always empty — no sentences, no ✕ on a

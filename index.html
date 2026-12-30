@@ -560,11 +560,11 @@
          The outline hugs the cell's corner: its path is inset
          by half the stroke width, so the line's outer edge
          lands exactly on the cell's edges instead of spilling
-         outside, and the fill triangle is inset a little
-         further in, leaving a thin, even gap between fill and
-         outline on every side — the fill sits neatly inside
-         its frame. There is no halo behind the line. Any
-         number of corners can carry it at once. */
+         outside, and the fill triangle is sized to the stroke
+         width so its edges meet the line's inner edge exactly
+         — no gap between fill and outline on any side. There
+         is no halo behind the line. Any number of corners can
+         carry it at once. */
       .memo-origin-line { fill: none; stroke-linejoin: round; }
       .memo-origin-safe { stroke: var(--memo-origin-safe); }
       .memo-origin-mid { stroke: var(--memo-origin-mid); }
@@ -3169,28 +3169,30 @@
         // triangle per marked corner, plus — on each origin
         // corner — a triangular outline framing that corner's
         // triangle. Empty string when no corner is marked.
-        // The fill triangle no longer touches the corner: its
-        // vertex sits 4 units in from the corner and its legs
-        // run 28.5 units, so it nests inside the origin outline
-        // (below) with a thin, even gap — about 1 unit — on
-        // every side, legs and hypotenuse alike.
+        // The fill triangle's edges land exactly on the origin
+        // outline's inner edge — zero gap on every side. With
+        // the 5-unit stroke below, that inner edge runs 5 units
+        // in from the cell's edges along the legs, and along
+        // the line x+y = 40 + 2.5√2 ≈ 43.54 on the hypotenuse;
+        // so the fill's vertex sits at (5,5) and its legs run
+        // to 43.54 − 5 ≈ 38.54.
         var MEMO_TRI_POINTS = [
-          '4,4 32.5,4 4,32.5',
-          '96,4 67.5,4 96,32.5',
-          '4,96 4,67.5 32.5,96',
-          '96,96 67.5,96 96,67.5'
+          '5,5 38.54,5 5,38.54',
+          '95,5 61.46,5 95,38.54',
+          '5,95 5,61.46 38.54,95',
+          '95,95 61.46,95 95,61.46'
         ];
-        // The origin outline: legs of 37% around the corner,
-        // but the whole path is shifted 1.5 units — half the
-        // 3-unit stroke width — in from the corner, so the
-        // stroke's outer edge lands exactly on the cell's
-        // edges instead of spilling past them. Drawn as the
-        // coloured line alone, with no halo behind it.
+        // The origin outline: legs reaching 40% around the
+        // corner, but the whole path is shifted 2.5 units —
+        // half the 5-unit stroke width — in from the corner,
+        // so the stroke's outer edge lands exactly on the
+        // cell's edges instead of spilling past them. Drawn as
+        // the coloured line alone, with no halo behind it.
         var MEMO_ORIGIN_POINTS = [
-          '1.5,1.5 38.5,1.5 1.5,38.5',
-          '98.5,1.5 61.5,1.5 98.5,38.5',
-          '1.5,98.5 1.5,61.5 38.5,98.5',
-          '98.5,98.5 61.5,98.5 98.5,61.5'
+          '2.5,2.5 37.5,2.5 2.5,37.5',
+          '97.5,2.5 62.5,2.5 97.5,37.5',
+          '2.5,97.5 2.5,62.5 37.5,97.5',
+          '97.5,97.5 62.5,97.5 97.5,62.5'
         ];
         function memoOverlaySvg(cell) {
           var parts = [];
@@ -3200,7 +3202,7 @@
             parts.push('<polygon class="memo-tri-' + MEMO_VALUE_CLASS[v] + '" points="' + MEMO_TRI_POINTS[k] + '"/>');
             if (cell.originCorners[k]) {
               var op = MEMO_ORIGIN_POINTS[k];
-              parts.push('<polygon class="memo-origin-line memo-origin-' + MEMO_VALUE_CLASS[v] + '" points="' + op + '" stroke-width="3"/>');
+              parts.push('<polygon class="memo-origin-line memo-origin-' + MEMO_VALUE_CLASS[v] + '" points="' + op + '" stroke-width="5"/>');
             }
           }
           if (!parts.length) return '';

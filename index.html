@@ -4394,8 +4394,12 @@
           // In memo mode a right click cycles that corner's mark
           // in reverse (the context menu itself is suppressed
           // above); outside memo mode it flags, as before.
+          // The reverse cycle is NOT fired here any more: the
+          // long-press handler below owns right-button presses
+          // in memo mode, firing the reverse cycle on release
+          // for a short press and suppressing it entirely when
+          // the press turns into a long-press (origin toggle).
           if (memoMode) {
-            if (e.pointerType === 'mouse' && e.button === 2) cycleMemo(pos.r, pos.c, cornerFromEvent(e), -1);
             return;
           }
           if (e.pointerType === 'mouse') {
@@ -4412,19 +4416,25 @@
         // toggles the origin outline on the marked corner under the
         // press (the quadrant where the press started decides the
         // corner) — for mouse and touch alike — replacing the old
-        // touch long-press reverse cycle (PC keeps reverse on
-        // right-click). A long-press on an unmarked corner does
-        // nothing, but still counts as a long-press: tap is
-        // handled on 'click' (fires after pointerup), and if a
-        // long-press already fired, the click that follows is
-        // swallowed so the colour never cycles.
+        // touch long-press reverse cycle. In memo mode the mouse
+        // right button is tracked here too, with the same 420ms
+        // threshold: a short right press cycles that corner's
+        // mark in reverse on release, while a right long-press
+        // toggles the origin outline instead and the reverse
+        // cycle on release is suppressed (the context menu is
+        // already suppressed above). A long-press on an unmarked
+        // corner does nothing, but still counts as a long-press:
+        // tap is handled on 'click' (fires after pointerup), and
+        // if a long-press already fired, the click that follows
+        // is swallowed so the colour never cycles.
         var lpTimer = null, lpFired = false, lpPos = null;
-        var lpStartX = 0, lpStartY = 0, lpPointerId = null;
+        var lpStartX = 0, lpStartY = 0, lpPointerId = null, lpButton = 0;
         boardEl.addEventListener('pointerdown', function (e) {
           var isMouse = e.pointerType === 'mouse';
           lpFired = false;
           if (isMouse && !memoMode) return;
-          if (isMouse && e.button !== 0) return; // right-click: reverse cycle, handled on pointerdown above
+          if (isMouse && e.button !== 0 && !(memoMode && e.button === 2)) return;
+          lpButton = isMouse ? e.button : 0;
           lpPos = cellFromEvent(e);
           if (!lpPos) return;
           lpPos.corner = cornerFromEvent(e);
@@ -4452,11 +4462,42 @@
           }, 420);
         });
         function cancelLP() { if (lpTimer) { clearTimeout(lpTimer); lpTimer = null; } }
-        boardEl.addEventListener('pointerup', cancelLP);
-        boardEl.addEventListener('pointercancel', cancelLP);
-        boardEl.addEventListener('pointerleave', cancelLP);
-        window.addEventListener('pointerup', cancelLP);
-        window.addEventListener('pointercancel', cancelLP);
+        // Release handling for a tracked press. A right-button
+        // press in memo mode that is released before the
+        // long-press timer fires is a short press: fire the
+        // reverse cycle now (it was deferred from pointerdown
+        // so the long-press could pre-empt it). If the timer
+        // already fired, the origin toggle has happened and
+        // the reverse cycle must not fire. No 'click' event
+        // follows a right-button release, so the fired flag is
+        // cleared here — leaving it set would swallow the next
+        // left click. This handler runs on both the board and
+        // the window; the first run consumes the press (timer
+        // cleared, button reset), so the second run is a no-op.
+        function handleLPUp(e) {
+          if (lpPointerId !== null && e.pointerId !== undefined && e.pointerId !== lpPointerId) return;
+          if (memoMode && lpButton === 2 && lpPos && !lpFired && lpTimer) {
+            cycleMemo(lpPos.r, lpPos.c, lpPos.corner, -1);
+          }
+          cancelLP();
+          if (lpButton === 2) {
+            lpFired = false;
+            lpButton = 0;
+          }
+        }
+        function handleLPCancel(e) {
+          if (lpPointerId !== null && e.pointerId !== undefined && e.pointerId !== lpPointerId) return;
+          cancelLP();
+          if (lpButton === 2) {
+            lpFired = false;
+            lpButton = 0;
+          }
+        }
+        boardEl.addEventListener('pointerup', handleLPUp);
+        boardEl.addEventListener('pointercancel', handleLPCancel);
+        boardEl.addEventListener('pointerleave', handleLPCancel);
+        window.addEventListener('pointerup', handleLPUp);
+        window.addEventListener('pointercancel', handleLPCancel);
         // A held finger is never perfectly still: Android touch
         // panels report a stream of pointermove events with a
         // pixel or two of jitter, so cancelling on ANY move (the

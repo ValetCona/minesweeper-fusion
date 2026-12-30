@@ -5369,18 +5369,23 @@
           soundBtn.setAttribute('aria-pressed', soundOn ? 'true' : 'false');
           document.getElementById('soundOnIcon').style.display = soundOn ? '' : 'none';
           document.getElementById('soundOffIcon').style.display = soundOn ? 'none' : '';
-          if (soundOn) sndFlag();
+          if (soundOn) sndReveal();
         });
 
         // Icon-only guide dialog: open from the book button,
         // close via its × button, the backdrop, or Esc (native).
+        // Both directions carry the same UI tick as the other
+        // controls; the close sound hangs off the dialog's own
+        // close event so every close path (×, backdrop click,
+        // Esc) sounds exactly once.
         guideBtn.addEventListener('click', function () {
-          if (!guideDialog.open) guideDialog.showModal();
+          if (!guideDialog.open) { sndReveal(); guideDialog.showModal(); }
         });
         guideCloseBtn.addEventListener('click', function () { guideDialog.close(); });
         guideDialog.addEventListener('click', function (e) {
           if (e.target === guideDialog) guideDialog.close();
         });
+        guideDialog.addEventListener('close', function () { sndReveal(); });
 
         if (snapshotMode) applySnapshot();
         else newGame();

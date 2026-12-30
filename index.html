@@ -817,10 +817,12 @@
          the sound toggle): a single scrollable list, no paging
          and no visible text — every row is a small diagram in
          the game's own glyphs (mines, flags, numbers, "?", the
-         memo corner triangles). Three groups: the fusion
+         memo corner triangles). Four groups: the fusion
          concept, the controls (PC and phone side by side as
-         separate rows), and the memo marks. Numbers shown are
-         game glyphs, not prose. */
+         separate rows), the memo marks, and the hint button
+         (first press greens the determined cells, second
+         press yellows the clues behind them). Numbers shown
+         are game glyphs, not prose. */
       #guideDialog {
         border: 1px solid var(--line);
         background: var(--panel);
@@ -879,6 +881,29 @@
          the same x and every following cell lines up too. */
       .g-cycle-lead { display: inline-flex; align-items: center; justify-content: flex-end; gap: 12px; width: 64px; flex: none; }
       .guide-memo-bottom { display: flex; align-items: center; justify-content: center; gap: 12px 40px; flex-wrap: wrap; padding: 8px 0; margin-top: 24px; }
+      /* Hint rows: two stages of the same mini position,
+         stacked. Each stage leads with the hint (bulb)
+         button demo and a press-count numeral, an arrow,
+         then the position as that press leaves it. Stage 1:
+         the one determined cell carries the green target
+         wash, every clue still plain. Stage 2: the same
+         green cell, and the clues it was derived from — the
+         opened "1", the row hint and the column hint — now
+         carry the yellow premise wash. The washes are the
+         game's own hint colours (the same custom properties
+         the board's .hint-target / .hint-premise use), so
+         the diagram matches what a press actually paints. */
+      .guide-hint-stage { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 8px 0; }
+      .guide-hint-stage + .guide-hint-stage { margin-top: 22px; }
+      .g-hint-lead { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+      .g-press-num { font-weight: 900; font-size: 18px; line-height: 1; color: var(--ink); }
+      .g-hintboard { display: inline-grid; grid-template-columns: 22px repeat(3, 30px); grid-template-rows: 22px repeat(3, 30px); gap: 2px; }
+      .g-hintlabel { display: flex; font-weight: 900; font-size: 15px; line-height: 1; color: var(--ink); border-radius: 4px; }
+      .g-hintlabel.col { align-items: flex-end; justify-content: center; padding-bottom: 3px; }
+      .g-hintlabel.row { align-items: center; justify-content: flex-end; padding-right: 6px; }
+      .g-hintlabel.g-premise { background: var(--hint-premise-bg); }
+      .g-cell.g-target { background: var(--hint-target-bg); }
+      .g-cell.open.g-premise { background: var(--hint-premise-bg); }
       /* Mouse long-press: the held (left) button stays filled
          and a dashed hold ring sits behind the mouse's top,
          mirroring the concentric rings of the phone
@@ -967,6 +992,10 @@
         .guide-memo-top { margin-bottom: 18px; }
         .guide-memo-bottom { margin-top: 18px; }
         .guide-row-shared { margin-top: 20px; }
+        .guide-hint-stage { gap: 8px; flex-wrap: nowrap; }
+        .guide-hint-stage + .guide-hint-stage { margin-top: 16px; }
+        .g-hintboard { grid-template-columns: 20px repeat(3, 27px); grid-template-rows: 20px repeat(3, 27px); }
+        .g-hintlabel { font-size: 14px; }
       }
 
       /* Result readout: always empty — no sentences, no ✕ on a
@@ -1091,7 +1120,8 @@
       </div>
 
       <!-- Icon-only guide: one scrollable list (concept /
-           controls / memo), diagrams only, no visible text. -->
+           controls / memo / hint), diagrams only, no
+           visible text. -->
       <dialog id="guideDialog" aria-label="ガイド">
         <div class="guide-inner">
           <div class="guide-top">
@@ -1247,6 +1277,48 @@
                 <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/><polygon class="g-tri-mine" points="30,0 18,0 30,12"/><polygon class="g-tri-mid" points="30,30 18,30 30,18"/></svg></span>
                 <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
                 <span class="g-cell"></span>
+              </span>
+            </div>
+          </div>
+
+          <!-- Hint: the bulb button's two presses on one
+               mini position. The position is an excerpt:
+               a "1" whose only closed neighbour is the
+               top-left cell, with a row hint "1" and a
+               column hint "1" on that same cell — so the
+               cell is determined, and all three clues point
+               at it. Press 1 greens just that cell; press 2
+               keeps the green and yellows the three clues
+               (the opened number, the row hint, the column
+               hint). -->
+          <div class="guide-sec" role="img" aria-label="ヒントボタン：1回押すと確定できるマスが緑色に表示され、もう1回押すと、その根拠になった手掛かり（開いた数字とピクロスのヒント）が黄色に表示されます">
+            <div class="guide-sec-head" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+            </div>
+            <div class="guide-hint-stage" aria-hidden="true">
+              <span class="g-hint-lead">
+                <span class="g-btn-demo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></span>
+                <span class="g-press-num">1</span>
+              </span>
+              <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+              <span class="g-hintboard">
+                <span></span><span class="g-hintlabel col">1</span><span></span><span></span>
+                <span class="g-hintlabel row">1</span><span class="g-cell g-target"></span><span class="g-cell open"></span><span class="g-cell open"></span>
+                <span></span><span class="g-cell open"></span><span class="g-cell open n1">1</span><span class="g-cell open"></span>
+                <span></span><span class="g-cell open"></span><span class="g-cell open"></span><span class="g-cell open"></span>
+              </span>
+            </div>
+            <div class="guide-hint-stage" aria-hidden="true">
+              <span class="g-hint-lead">
+                <span class="g-btn-demo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1.3.5 2.6 1.5 3.5.8.8 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></span>
+                <span class="g-press-num">2</span>
+              </span>
+              <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+              <span class="g-hintboard">
+                <span></span><span class="g-hintlabel col g-premise">1</span><span></span><span></span>
+                <span class="g-hintlabel row g-premise">1</span><span class="g-cell g-target"></span><span class="g-cell open"></span><span class="g-cell open"></span>
+                <span></span><span class="g-cell open"></span><span class="g-cell open n1 g-premise">1</span><span class="g-cell open"></span>
+                <span></span><span class="g-cell open"></span><span class="g-cell open"></span><span class="g-cell open"></span>
               </span>
             </div>
           </div>

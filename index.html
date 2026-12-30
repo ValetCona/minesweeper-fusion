@@ -34,17 +34,17 @@
         /* Corner memo triangle fills: pale tints of the value
            colours, fully opaque — a translucent fill would
            muddy against the green hint wash. The origin outline
-           sits one step toward the pale fill from the
-           full-strength colour — a 50/50 mix of the two — so
-           it reads clearly without outweighing the triangle.
-           The tri vars resolve per colour scheme, so these
-           mixes follow the scheme automatically. */
+           leans toward the full-strength colour — a 75/25 mix
+           of it with the pale fill — so it reads clearly
+           without quite reaching the raw colour. The tri vars
+           resolve per colour scheme, so these mixes follow
+           the scheme automatically. */
         --memo-tri-safe: #7ea6e8;
         --memo-tri-mid: #ecc44f;
         --memo-tri-mine: #f08a7a;
-        --memo-origin-safe: color-mix(in srgb, var(--accent) 50%, var(--memo-tri-safe));
-        --memo-origin-mid: color-mix(in srgb, var(--memo-mid) 50%, var(--memo-tri-mid));
-        --memo-origin-mine: color-mix(in srgb, var(--danger) 50%, var(--memo-tri-mine));
+        --memo-origin-safe: color-mix(in srgb, var(--accent) 75%, var(--memo-tri-safe));
+        --memo-origin-mid: color-mix(in srgb, var(--memo-mid) 75%, var(--memo-tri-mid));
+        --memo-origin-mine: color-mix(in srgb, var(--danger) 75%, var(--memo-tri-mine));
         --flag: #e0311e;
         --btn-face: #ffffff;
         --seg-active: #2e3338;
@@ -554,16 +554,17 @@
       .memo-tri-mid { fill: var(--memo-tri-mid); }
       .memo-tri-mine { fill: var(--memo-tri-mine); }
       /* Origin (hypothesis starting point): a triangular outline
-         hugging the marked corner's triangle, slightly larger
-         than the triangle itself. Shape carries "is origin",
-         colour carries the value — the outline uses exactly
-         that corner mark's colour (blue / yellow / red). It is
-         anchored at the same corner point as the triangle and
-         scaled uniformly from it (legs 37% against the mark's
-         33%), so it reads as the triangle's own outline rather
-         than a second, floating triangle; there is no halo
-         behind the line. Any number of corners can carry it
-         at once. */
+         around the marked corner's triangle. Shape carries "is
+         origin", colour carries the value — the outline uses
+         exactly that corner mark's colour (blue / yellow / red).
+         The outline hugs the cell's corner: its path is inset
+         by half the stroke width, so the line's outer edge
+         lands exactly on the cell's edges instead of spilling
+         outside, and the fill triangle is inset a little
+         further in, leaving a thin, even gap between fill and
+         outline on every side — the fill sits neatly inside
+         its frame. There is no halo behind the line. Any
+         number of corners can carry it at once. */
       .memo-origin-line { fill: none; stroke-linejoin: round; }
       .memo-origin-safe { stroke: var(--memo-origin-safe); }
       .memo-origin-mid { stroke: var(--memo-origin-mid); }
@@ -3165,29 +3166,31 @@
         }
 
         // The corner memo layer for a closed, unflagged cell: one
-        // triangle per marked corner (legs along the cell's edges,
-        // about a third of the side), plus — on each origin
-        // corner — a triangular outline hugging that corner's
-        // triangle: the same corner point, scaled uniformly a
-        // little larger than the triangle itself. Empty string
-        // when no corner is marked.
+        // triangle per marked corner, plus — on each origin
+        // corner — a triangular outline framing that corner's
+        // triangle. Empty string when no corner is marked.
+        // The fill triangle no longer touches the corner: its
+        // vertex sits 4 units in from the corner and its legs
+        // run 28.5 units, so it nests inside the origin outline
+        // (below) with a thin, even gap — about 1 unit — on
+        // every side, legs and hypotenuse alike.
         var MEMO_TRI_POINTS = [
-          '0,0 33,0 0,33',
-          '100,0 67,0 100,33',
-          '0,100 0,67 33,100',
-          '100,100 67,100 100,67'
+          '4,4 32.5,4 4,32.5',
+          '96,4 67.5,4 96,32.5',
+          '4,96 4,67.5 32.5,96',
+          '96,96 67.5,96 96,67.5'
         ];
-        // The origin outline: the same corner triangle scaled
-        // uniformly from the same corner point — legs of 37%
-        // against the mark's 33%, no inset — so the outline
-        // stays concentric with the triangle and reads as its
-        // border. Drawn as the coloured line alone, with no
-        // halo behind it.
+        // The origin outline: legs of 37% around the corner,
+        // but the whole path is shifted 1.5 units — half the
+        // 3-unit stroke width — in from the corner, so the
+        // stroke's outer edge lands exactly on the cell's
+        // edges instead of spilling past them. Drawn as the
+        // coloured line alone, with no halo behind it.
         var MEMO_ORIGIN_POINTS = [
-          '0,0 37,0 0,37',
-          '100,0 63,0 100,37',
-          '0,100 0,63 37,100',
-          '100,100 63,100 100,63'
+          '1.5,1.5 38.5,1.5 1.5,38.5',
+          '98.5,1.5 61.5,1.5 98.5,38.5',
+          '1.5,98.5 1.5,61.5 38.5,98.5',
+          '98.5,98.5 61.5,98.5 98.5,61.5'
         ];
         function memoOverlaySvg(cell) {
           var parts = [];

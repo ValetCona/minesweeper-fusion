@@ -854,17 +854,22 @@
       .guide-col-head { display: flex; justify-content: center; color: var(--ink-dim); padding: 2px 0 0; }
       .guide-col-head svg { width: 26px; height: 26px; display: block; }
       .guide-row-shared { justify-content: center; margin-top: 4px; }
-      /* Memo colour cycle, two columns: forward (tap /
-         left click) and reverse (PC right click). Each
-         column head carries its input marks; the steps all
-         sit on the same corner of the same cell, and the
-         loop arrow (clockwise vs counter-clockwise) closes
-         the ring, so the pair reads as one cycle walked in
-         two directions. On narrow screens the columns stack. */
-      .guide-cols-cycle { align-items: start; }
-      .guide-col-head.icons { gap: 12px; align-items: center; }
-      .guide-col-head .g-mouse { width: 20px; height: 30px; }
-      .guide-col-head .g-tap { width: 24px; height: 24px; }
+      /* Memo rows: the corner-tap intro shows two separate
+         one-corner examples (top-left and bottom-right —
+         the other two corners are left to inference, a
+         single cell carrying all four corners read as
+         noise), the colour cycle runs as two full-width
+         chains (forward: tap / left click, blank -> blue ->
+         yellow -> red -> blank; reverse: right click, the
+         same chain walked backwards), and the shared items
+         (origin long-press, eraser) sit in one centred row
+         of two groups. */
+      .guide-memo-top { display: flex; align-items: center; justify-content: center; gap: 10px 34px; flex-wrap: wrap; padding: 6px 0; }
+      .g-example { display: inline-flex; align-items: center; gap: 10px; }
+      .guide-memo-cycle { justify-content: center; }
+      .guide-memo-cycle .g-mouse { width: 20px; height: 30px; }
+      .guide-memo-cycle .g-tap { width: 24px; height: 24px; }
+      .guide-memo-bottom { display: flex; align-items: center; justify-content: center; gap: 10px 34px; flex-wrap: wrap; padding: 6px 0; }
       /* Mouse long-press: the held (left) button stays filled
          and a hold ring sits around the mouse's top, mirroring
          the concentric rings of the phone long-press mark. */
@@ -936,7 +941,9 @@
         .g-picross .g-cell { width: 26px; height: 26px; }
         .g-pcol, .g-prow { font-size: 14px; }
         .g-picross-stack { gap: 12px; }
-        .guide-cols-cycle { grid-template-columns: 1fr; }
+        .guide-memo-top, .guide-memo-bottom { gap: 8px 18px; }
+        .guide-memo-cycle { gap: 6px; flex-wrap: nowrap; }
+        .guide-memo-cycle .g-arrow { width: 13px; }
       }
 
       /* Result readout: always empty — no sentences, no ✕ on a
@@ -1154,23 +1161,39 @@
             </div>
           </div>
 
-          <!-- Memo: pencil mode on, tap any of a cell's four
-               corners to cycle that corner's triangle (blue,
-               yellow, red, off); on PC a right click walks the
-               same cycle backwards; long press (mouse or
-               touch) a marked corner for the origin outline;
-               eraser clears. -->
+          <!-- Memo: pencil mode on. Corner taps shown as
+               two separate one-corner examples (top-left and
+               bottom-right only — the other two corners are
+               left to inference; all four in one cell read as
+               noise). Colour cycle as two full-width chains
+               on the top-right corner: forward (tap / left
+               click) blank -> blue -> yellow -> red -> blank,
+               reverse (right click) the same chain walked
+               backwards. Shared items in one centred row:
+               long press (touch or mouse) on a marked corner
+               for the origin outline, and the eraser. -->
           <div class="guide-sec">
             <div class="guide-sec-head" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg>
             </div>
-            <div class="guide-row">
+            <div class="guide-memo-top">
               <span class="g-btn-demo active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></span>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 1v28M1 15h28" style="stroke:var(--ink-dim)" stroke-width="1" stroke-dasharray="2.5 2.5" opacity=".55"/><circle cx="7.5" cy="7.5" r="5" fill="none" style="stroke:var(--accent)" stroke-width="1.8"/><circle cx="7.5" cy="7.5" r="2.2" style="fill:var(--accent)"/><circle cx="22.5" cy="7.5" r="5" fill="none" style="stroke:var(--accent)" stroke-width="1.8"/><circle cx="22.5" cy="7.5" r="2.2" style="fill:var(--accent)"/><circle cx="7.5" cy="22.5" r="5" fill="none" style="stroke:var(--accent)" stroke-width="1.8"/><circle cx="7.5" cy="22.5" r="2.2" style="fill:var(--accent)"/><circle cx="22.5" cy="22.5" r="5" fill="none" style="stroke:var(--accent)" stroke-width="1.8"/><circle cx="22.5" cy="22.5" r="2.2" style="fill:var(--accent)"/></svg></span>
-              <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/><polygon class="g-tri-mid" points="30,0 18,0 30,12"/><polygon class="g-tri-mine" points="0,30 12,30 0,18"/><polygon class="g-tri-safe" points="30,30 18,30 30,18"/></svg></span>
+              <span class="g-example">
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 1v28M1 15h28" style="stroke:var(--ink-dim)" stroke-width="1" stroke-dasharray="2.5 2.5" opacity=".55"/><circle cx="7.5" cy="7.5" r="5" fill="none" style="stroke:var(--accent)" stroke-width="1.8"/><circle cx="7.5" cy="7.5" r="2.2" style="fill:var(--accent)"/></svg></span>
+                <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/></svg></span>
+              </span>
+              <span class="g-example">
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><path d="M15 1v28M1 15h28" style="stroke:var(--ink-dim)" stroke-width="1" stroke-dasharray="2.5 2.5" opacity=".55"/><circle cx="22.5" cy="22.5" r="5" fill="none" style="stroke:var(--accent)" stroke-width="1.8"/><circle cx="22.5" cy="22.5" r="2.2" style="fill:var(--accent)"/></svg></span>
+                <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="30,30 18,30 30,18"/></svg></span>
+              </span>
             </div>
-            <div class="guide-cols guide-cols-cycle"><div class="guide-col"><div class="guide-col-head icons" aria-hidden="true"><svg class="g-tap" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7.6" stroke-width="2"/></svg><svg class="g-mouse" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2.8v11.2H2.9C3.3 7.4 7.1 3.4 12 2.8z" style="fill:var(--accent)"/><rect x="2.5" y="2.5" width="19" height="31" rx="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v11.2M2.9 14h18.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div><div class="guide-row">
+            <div class="guide-row guide-memo-cycle">
+              <svg class="g-tap" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="7.6" stroke-width="2"/></svg>
+              <svg class="g-mouse" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2.8v11.2H2.9C3.3 7.4 7.1 3.4 12 2.8z" style="fill:var(--accent)"/><rect x="2.5" y="2.5" width="19" height="31" rx="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v11.2M2.9 14h18.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+              <span class="g-cell"></span>
+              <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
               <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="30,0 18,0 30,12"/></svg></span>
               <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
               <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-mid" points="30,0 18,0 30,12"/></svg></span>
@@ -1178,33 +1201,33 @@
               <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-mine" points="30,0 18,0 30,12"/></svg></span>
               <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
               <span class="g-cell"></span>
-              <svg class="g-loop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
-            </div></div><div class="guide-col"><div class="guide-col-head icons" aria-hidden="true"><svg class="g-mouse" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2.8v11.2h9.1C20.7 7.4 16.9 3.4 12 2.8z" style="fill:var(--danger)"/><rect x="2.5" y="2.5" width="19" height="31" rx="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v11.2M2.9 14h18.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div><div class="guide-row">
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="30,0 18,0 30,12"/></svg></span>
-              <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+            </div>
+            <div class="guide-row guide-memo-cycle">
+              <svg class="g-mouse" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2.8v11.2h9.1C20.7 7.4 16.9 3.4 12 2.8z" style="fill:var(--danger)"/><rect x="2.5" y="2.5" width="19" height="31" rx="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v11.2M2.9 14h18.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
               <span class="g-cell"></span>
               <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
               <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-mine" points="30,0 18,0 30,12"/></svg></span>
               <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
               <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-mid" points="30,0 18,0 30,12"/></svg></span>
-              <svg class="g-loop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36"/><path d="M3 3v6h6"/></svg>
-            </div></div></div>
-            <div class="guide-cols guide-cols-origin"><div class="guide-col"><div class="guide-row">
-              <span class="g-mouse-hold-wrap"><svg class="g-hold-ring" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9.5" stroke-width="1.6" stroke-dasharray="3.5 3.5"/></svg><svg class="g-mouse" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2.8v11.2H2.9C3.3 7.4 7.1 3.4 12 2.8z" style="fill:var(--accent)"/><rect x="2.5" y="2.5" width="19" height="31" rx="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v11.2M2.9 14h18.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/></svg></span>
-              <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 11,0 0,11"/><polygon class="memo-origin-line memo-origin-safe" points="2.2,13.5 2.2,2.2 13.5,2.2" stroke-width="3"/></svg></span>
-            </div></div><div class="guide-col"><div class="guide-row">
-              <svg class="g-tap" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="6.8" stroke-width="1.8"/><circle cx="12" cy="12" r="10.6" stroke-width="1.5" opacity=".55"/></svg>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="30,30 18,30 30,18"/></svg></span>
-              <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="30,30 19,30 30,19"/><polygon class="memo-origin-line memo-origin-safe" points="27.8,16.5 27.8,27.8 16.5,27.8" stroke-width="3"/></svg></span>
-            </div></div></div>
-            <div class="guide-row">
-              <span class="g-btn-demo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></span>
-              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/><polygon class="g-tri-mine" points="30,0 18,0 30,12"/><polygon class="g-tri-mid" points="30,30 18,30 30,18"/></svg></span>
-              <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+              <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+              <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="30,0 18,0 30,12"/></svg></span>
+              <svg class="g-arrow sm" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
               <span class="g-cell"></span>
+            </div>
+            <div class="guide-memo-bottom">
+              <span class="g-example">
+                <svg class="g-tap" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="2.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="6.8" stroke-width="1.8"/><circle cx="12" cy="12" r="10.6" stroke-width="1.5" opacity=".55"/></svg>
+                <span class="g-mouse-hold-wrap"><svg class="g-hold-ring" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="9.5" stroke-width="1.6" stroke-dasharray="3.5 3.5"/></svg><svg class="g-mouse" viewBox="0 0 24 36" aria-hidden="true"><path d="M12 2.8v11.2H2.9C3.3 7.4 7.1 3.4 12 2.8z" style="fill:var(--accent)"/><rect x="2.5" y="2.5" width="19" height="31" rx="9.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.8v11.2M2.9 14h18.2" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></span>
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/></svg></span>
+                <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 11,0 0,11"/><polygon class="memo-origin-line memo-origin-safe" points="2.2,13.5 2.2,2.2 13.5,2.2" stroke-width="3"/></svg></span>
+              </span>
+              <span class="g-example">
+                <span class="g-btn-demo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></span>
+                <span class="g-cell"><svg class="g-overlay" viewBox="0 0 30 30" aria-hidden="true"><polygon class="g-tri-safe" points="0,0 12,0 0,12"/><polygon class="g-tri-mine" points="30,0 18,0 30,12"/><polygon class="g-tri-mid" points="30,30 18,30 30,18"/></svg></span>
+                <svg class="g-arrow" viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8h18M14 2.5 20.5 8 14 13.5"/></svg>
+                <span class="g-cell"></span>
+              </span>
             </div>
           </div>
 

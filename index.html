@@ -2694,8 +2694,12 @@
         // fewer Picross-line premises wins, because a number's
         // determination is usually the easier read; only then
         // does the larger group win. Cells found only by the
-        // exact search have no premise set: green only, and the
-        // second press shows nothing.
+        // exact search have no small premise set — their proof
+        // is the exhaustion of every consistent layout — so
+        // their yellow stage paints every constraint related
+        // to them instead: all counted numbers and Picross
+        // lines touching the connected component of unknown
+        // cells they sit in, plus the mine total.
         //
         // The engine reasons ONLY from what the player can see:
         // opened numbers, the Picross hints, the mine total, and
@@ -2774,9 +2778,8 @@
           sndReveal();
           if (hintStage === 1) {
             // Second press on the unchanged position: add the
-            // premises in yellow. Hints with no premise set (exact
-            // search) show nothing here; a premise set drawn from
-            // the total mine count alone still lights the mine
+            // premises in yellow. A premise set drawn from the
+            // total mine count alone still lights the mine
             // counter, so the yellow stage shows for it too.
             if (hintPremises) { applyHintYellow(); hintStage = 2; }
             return;
@@ -3342,6 +3345,52 @@
           }
           return determined.length ? determined : null;
         }
+        // Premises for an exact-search hint. The proof is the
+        // exhaustion of every consistent layout, so there is no
+        // small constraint set to point at; by design the yellow
+        // stage instead paints EVERY constraint related to the
+        // determined cells: take the connected component of
+        // unknown cells containing them — two unknowns are
+        // linked when they share a counted number or a Picross
+        // line — then every counted number touching the
+        // component, every row/column line through it, and the
+        // mine total (the exact search verified against all of
+        // them, the total included). Determined cells spanning
+        // several components simply union them.
+        function hintExactPremises(st0, counted, targets) {
+          var eng = hintEng;
+          var inComp = {};
+          var stack = [];
+          targets.forEach(function (t) {
+            if (!inComp[t]) { inComp[t] = true; stack.push(t); }
+          });
+          while (stack.length) {
+            var u = stack.pop();
+            var reach = [];
+            // Unknowns sharing a counted number with u.
+            eng.nbrs[u].forEach(function (nb) {
+              if (counted[nb]) {
+                eng.nbrs[nb].forEach(function (x) { reach.push(x); });
+              }
+            });
+            // Unknowns sharing u's row or column line.
+            eng.lines['r' + eng.rowOf[u]].cells.forEach(function (x) { reach.push(x); });
+            eng.lines['c' + eng.colOf[u]].cells.forEach(function (x) { reach.push(x); });
+            reach.forEach(function (x) {
+              if (st0[x] === 2 && !inComp[x]) { inComp[x] = true; stack.push(x); }
+            });
+          }
+          var ids = { t: true };
+          Object.keys(inComp).forEach(function (k) {
+            var cell = Number(k);
+            eng.nbrs[cell].forEach(function (nb) {
+              if (counted[nb]) ids['n' + nb] = true;
+            });
+            ids['r' + eng.rowOf[cell]] = true;
+            ids['c' + eng.colOf[cell]] = true;
+          });
+          return hintVisualPremises(Object.keys(ids));
+        }
         // Pick the presented group from per-cell premise sets:
         // the smallest premise set wins, with the group = every
         // cell whose own premise set is a subset of the chosen
@@ -3462,9 +3511,12 @@
             var sel2 = hintSelectGroup(d2);
             return { targets: sel2.group, premises: hintVisualPremises(sel2.ids) };
           }
-          // (4) Exact search: determined cells only, no premises.
+          // (4) Exact search: no recorded derivation, so the
+          // premise set is every constraint related to the
+          // determined cells' unknown component (plus the
+          // total) — see hintExactPremises.
           var ex = hintExact(st0, counted, t0 + 9000);
-          if (ex) return { targets: ex, premises: null };
+          if (ex) return { targets: ex, premises: hintExactPremises(st0, counted, ex) };
           return null;
         }
 

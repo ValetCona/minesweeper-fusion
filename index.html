@@ -883,14 +883,15 @@
          and a dashed hold ring sits behind the mouse's top,
          mirroring the concentric rings of the phone
          long-press mark. The ring is only slightly wider
-         than the mouse and centred on its upper third, so
-         just the top arc peeks out around the mouse; the
-         mouse itself is positioned above it and its body is
-         filled with the panel colour, so the dashed line
+         than the mouse and sits on its upper third, shifted
+         left of the mouse's centre so its left arc sticks
+         out past the body while the right side stays hidden;
+         the mouse itself is positioned above it and its body
+         is filled with the panel colour, so the dashed line
          disappears behind the mouse instead of showing
          through it. */
       .g-mouse-hold-wrap { position: relative; display: inline-grid; place-items: center; flex: none; width: 31px; height: 39px; }
-      .g-mouse-hold-wrap .g-hold-ring { position: absolute; top: -5px; left: 0; width: 30px; height: 30px; color: var(--ink-dim); opacity: .9; }
+      .g-mouse-hold-wrap .g-hold-ring { position: absolute; top: -5px; left: -6px; width: 30px; height: 30px; color: var(--ink-dim); opacity: .9; }
       .g-mouse-hold-wrap .g-mouse { position: relative; }
       .g-arrow { width: 22px; height: 16px; color: var(--ink-dim); flex: none; }
       .g-arrow.sm { width: 16px; }

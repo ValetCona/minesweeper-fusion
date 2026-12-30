@@ -557,11 +557,13 @@
          hugging the marked corner's triangle, slightly larger
          than the triangle itself. Shape carries "is origin",
          colour carries the value — the outline uses exactly
-         that corner mark's colour (blue / yellow / red), drawn
-         over a cell-face-coloured halo so the line stays
-         visible where it crosses its own same-coloured
-         triangle. Any number of corners can carry it at once. */
-      .memo-origin-halo { fill: none; stroke: var(--cell-open); stroke-linejoin: round; }
+         that corner mark's colour (blue / yellow / red). It is
+         anchored at the same corner point as the triangle and
+         scaled uniformly from it (legs 37% against the mark's
+         33%), so it reads as the triangle's own outline rather
+         than a second, floating triangle; there is no halo
+         behind the line. Any number of corners can carry it
+         at once. */
       .memo-origin-line { fill: none; stroke-linejoin: round; }
       .memo-origin-safe { stroke: var(--memo-origin-safe); }
       .memo-origin-mid { stroke: var(--memo-origin-mid); }
@@ -3166,27 +3168,26 @@
         // triangle per marked corner (legs along the cell's edges,
         // about a third of the side), plus — on each origin
         // corner — a triangular outline hugging that corner's
-        // triangle, slightly larger than the triangle itself and
-        // haloed in the cell face colour so its coloured line
-        // stays visible over its own triangle. Empty string when
-        // no corner is marked.
+        // triangle: the same corner point, scaled uniformly a
+        // little larger than the triangle itself. Empty string
+        // when no corner is marked.
         var MEMO_TRI_POINTS = [
           '0,0 33,0 0,33',
           '100,0 67,0 100,33',
           '0,100 0,67 33,100',
           '100,100 67,100 100,67'
         ];
-        // The origin outline: the same corner triangle with legs
-        // of 37% (against the mark's 33%), inset 3 units from
-        // the cell edges, with the strokes narrowed to match
-        // (halo 6, line 3 — see memoOverlaySvg) so even the
-        // halo's outer edge stays inside the cell and is never
-        // clipped by its edges.
+        // The origin outline: the same corner triangle scaled
+        // uniformly from the same corner point — legs of 37%
+        // against the mark's 33%, no inset — so the outline
+        // stays concentric with the triangle and reads as its
+        // border. Drawn as the coloured line alone, with no
+        // halo behind it.
         var MEMO_ORIGIN_POINTS = [
-          '3,3 40,3 3,40',
-          '97,3 60,3 97,40',
-          '3,97 3,60 40,97',
-          '97,97 60,97 97,60'
+          '0,0 37,0 0,37',
+          '100,0 63,0 100,37',
+          '0,100 0,63 37,100',
+          '100,100 63,100 100,63'
         ];
         function memoOverlaySvg(cell) {
           var parts = [];
@@ -3196,7 +3197,6 @@
             parts.push('<polygon class="memo-tri-' + MEMO_VALUE_CLASS[v] + '" points="' + MEMO_TRI_POINTS[k] + '"/>');
             if (cell.originCorners[k]) {
               var op = MEMO_ORIGIN_POINTS[k];
-              parts.push('<polygon class="memo-origin-halo" points="' + op + '" stroke-width="6"/>');
               parts.push('<polygon class="memo-origin-line memo-origin-' + MEMO_VALUE_CLASS[v] + '" points="' + op + '" stroke-width="3"/>');
             }
           }

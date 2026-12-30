@@ -387,16 +387,24 @@
            its cells to fit instead of overflowing the panel on desktop. */
         width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(min(100vw, 1480px) - 72px));
         margin: 0 auto;
-        /* touch-action: none, not manipulation: with manipulation
-           the browser keeps the gesture for itself (scroll /
-           zoom), and on Android webviews it takes the pointer
-           stream away mid-press (pointercancel), so a held
-           finger never survives long enough to fire the
-           long-press. none hands every touch on the board to
-           the pointer handlers for the whole press. The page
-           can still be scrolled from anywhere outside the
-           board. */
-        touch-action: none;
+        /* touch-action: pinch-zoom, not none and not
+           manipulation: pinch-zoom hands ONLY the two-finger
+           pinch to the browser, so the board can be pinch-
+           zoomed from on top of the cells, while every
+           single-finger touch still goes to the pointer
+           handlers for the whole press — with manipulation
+           the browser keeps single-finger gestures for itself
+           (scroll), and on Android webviews it takes the
+           pointer stream away mid-press (pointercancel), so a
+           held finger never survives long enough to fire the
+           long-press. While the page is actually zoomed in,
+           JS adds body.zoom-pan (watching visualViewport) and
+           the rule below also allows panning, so a swipe on
+           the board scrolls the zoomed view; at scale 1 the
+           class comes off and the long-press is fully
+           protected again. The page can always be scrolled
+           from anywhere outside the board. */
+        touch-action: pinch-zoom;
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
@@ -429,13 +437,26 @@
         position: relative;
         /* The cell is the actual touch target, so it carries
            the same gesture hand-off as the board (see #board):
-           no browser scroll/zoom takeover, no long-press
-           callout or selection while a finger is held on it. */
-        touch-action: none;
+           pinch goes to the browser, single-finger touches
+           stay with the pointer handlers, and panning joins
+           in only while body.zoom-pan is on (page zoomed). No
+           long-press callout or selection while a finger is
+           held on it. */
+        touch-action: pinch-zoom;
         user-select: none;
         -webkit-user-select: none;
         -webkit-touch-callout: none;
       }
+      /* Zoomed-in panning (see the #board comment): while the
+         page is zoomed, single-finger drags on the board pan
+         the view instead of reaching the pointer handlers.
+         The trade-off is confined to the zoomed state: a held
+         finger that drifts can be taken over as a pan
+         (pointercancel), so a long-press flag there needs a
+         steady finger — the dig/flag mode toggle below the
+         board remains as the drift-proof way to flag. */
+      body.zoom-pan #board,
+      body.zoom-pan .cell { touch-action: pan-x pan-y pinch-zoom; }
       .cell:hover:not(.open):not(.flagged) { background: var(--cell-hover); }
       .cell.hover-neighbor { background: var(--cell-hover); }
       .cell.pressed {
@@ -4768,9 +4789,58 @@
           if (dx * dx + dy * dy > 12 * 12) cancelLP();
         });
 
+        // Pinch zoom / zoomed panning support. The board's
+        // touch-action (pinch-zoom, see the CSS) hands two-
+        // finger pinches to the browser; this side makes sure
+        // a pinch never plays the game: the moment a second
+        // pointer lands, any pending long-press and press
+        // preview are cancelled, and the click some browsers
+        // still fire when the fingers lift is swallowed. A
+        // fresh first finger clears a leftover swallow flag,
+        // so a pinch that produced no click can never eat the
+        // next genuine tap (a tap's own click always comes
+        // after its pointerdown, so clearing there is safe).
+        var activePointers = 0, suppressPinchClick = false;
+        boardEl.addEventListener('pointerdown', function (e) {
+          activePointers++;
+          if (activePointers === 1) suppressPinchClick = false;
+          if (activePointers >= 2) {
+            suppressPinchClick = true;
+            cancelLP();
+            clearPress();
+          }
+        });
+        function countPointerEnd(e) {
+          if (activePointers > 0) activePointers--;
+        }
+        window.addEventListener('pointerup', countPointerEnd);
+        window.addEventListener('pointercancel', countPointerEnd);
+        // While the page is zoomed in (pinch or browser zoom),
+        // body.zoom-pan switches the board's touch-action to
+        // allow panning, so the zoomed view can be swiped
+        // around from on top of the board; returning to
+        // scale 1 removes it and restores the fully protected
+        // long-press. The thresholds keep the class from
+        // flapping while a pinch hovers near scale 1.
+        var zoomPanOn = false;
+        function syncZoomPan() {
+          var vv = window.visualViewport;
+          if (!vv) return;
+          var next = zoomPanOn ? vv.scale > 1.01 : vv.scale > 1.05;
+          if (next === zoomPanOn) return;
+          zoomPanOn = next;
+          document.body.classList.toggle('zoom-pan', zoomPanOn);
+        }
+        if (window.visualViewport) {
+          window.visualViewport.addEventListener('resize', syncZoomPan);
+          window.visualViewport.addEventListener('scroll', syncZoomPan);
+          syncZoomPan();
+        }
+
         boardEl.addEventListener('click', function (e) {
           var pos = cellFromEvent(e);
           if (!pos) return;
+          if (suppressPinchClick) { suppressPinchClick = false; return; }
           if (lpFired) { lpFired = false; return; }
           if (memoMode) { cycleMemo(pos.r, pos.c, cornerFromEvent(e)); return; }
           var cell = cells[idx(pos.r, pos.c)];

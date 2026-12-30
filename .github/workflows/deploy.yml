@@ -25,8 +25,18 @@ jobs:
             --content-type "text/html; charset=utf-8" \
             --cache-control "no-cache"
 
+      - name: Upload og.png
+        run: |
+          if [ -f og.png ]; then
+            aws s3 cp og.png "s3://${{ vars.S3_BUCKET }}/minesweeper-fusion/og.png" \
+              --content-type "image/png" \
+              --cache-control "public, max-age=86400"
+          else
+            echo "og.png not in repo yet, skipping"
+          fi
+
       - name: Invalidate CloudFront
         run: |
           aws cloudfront create-invalidation \
             --distribution-id "${{ vars.CF_DISTRIBUTION_ID }}" \
-            --paths "/minesweeper-fusion/index.html" "/minesweeper-fusion/"
+            --paths "/minesweeper-fusion/index.html" "/minesweeper-fusion/" "/minesweeper-fusion/og.png"

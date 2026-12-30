@@ -28,7 +28,7 @@
         --ink-dim: #68737d;
         --accent: #2563c9;
         --danger: #d92c1c;
-        --hint-frame: #1f9d4d;
+        --hint-frame: color-mix(in srgb, #1f9d4d 55%, transparent);
         --hint-ink: #0e5f2c;
         --hint-premise-bg: color-mix(in srgb, #e6b800 30%, transparent);
         --flag: #e0311e;
@@ -58,7 +58,7 @@
           --ink: #e8ebee;
           --ink-dim: #9aa3ab;
           --accent: #6ea8ff;
-          --hint-frame: #4cc36e;
+          --hint-frame: color-mix(in srgb, #4cc36e 55%, transparent);
           --hint-ink: #a7f3c0;
           --hint-premise-bg: color-mix(in srgb, #e6b800 38%, transparent);
           --btn-face: #23282e;
@@ -184,6 +184,9 @@
         line-height: 1;
       }
       .mine-counter svg { width: 18px; height: 18px; display: block; }
+      /* Flag + number only: the total-count hint washes this
+         wrapper, never the board id beside it. */
+      .mine-counter .mc-main { display: inline-flex; align-items: center; gap: 7px; }
       .mine-counter .mc-num { font-size: 17px; font-weight: 900; min-width: 2ch; text-align: right; }
       .mine-counter .board-id {
         color: color-mix(in srgb, var(--ink-dim) 52%, transparent);
@@ -228,6 +231,7 @@
       .panel:has(> .board-wrap[data-cols="5"]) .statusbar { gap: 8px; padding: 0 1px; }
       .panel:has(> .board-wrap[data-cols="5"]) .status-actions { gap: 6px; }
       .panel:has(> .board-wrap[data-cols="5"]) .mine-counter { gap: 6px; }
+      .panel:has(> .board-wrap[data-cols="5"]) .mine-counter .mc-main { gap: 6px; }
       .panel:has(> .board-wrap[data-cols="5"]) .mine-counter .board-id { margin-left: 8px; }
       /* Read-only snapshot view (opened with a #snap= hash): the
          selectors and every control are hidden, and the board
@@ -571,10 +575,11 @@
       .hint-cell.hint-premise { background: var(--hint-premise-bg); opacity: 1; }
       .hint-cell.hint-premise.dimmed { opacity: 1; }
       /* When a derivation used the total mine count, the mine
-         counter itself is the premise: wash it in the same
-         yellow. The box-shadow spreads the wash 4px beyond the
-         counter without shifting its layout. */
-      .mine-counter.hint-premise { background: var(--hint-premise-bg); border-radius: 4px; box-shadow: 0 0 0 4px var(--hint-premise-bg); }
+         counter itself is the premise: wash the flag + number
+         in the same yellow — the board id beside them stays
+         uncoloured. The box-shadow spreads the wash 4px beyond
+         the flag/number pair without shifting its layout. */
+      .mc-main.hint-premise { background: var(--hint-premise-bg); border-radius: 4px; box-shadow: 0 0 0 4px var(--hint-premise-bg); }
 
       /* ---------- expansion glitch (special [?] board) ---------- */
       /* Phase 1 clear first runs a ~0.5s growth phase in two
@@ -819,8 +824,10 @@
       <div class="panel">
         <div class="statusbar">
           <div class="mine-counter" id="mineCounter" aria-label="残りの地雷数">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21.5v-17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4.2 18.5 7 6 10.4z" fill="#e0311e"/><path d="M3.5 21.5h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
-            <span class="mc-num" id="mineCounterNum">7</span>
+            <span class="mc-main" id="mineCounterMain">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 21.5v-17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M6 4.2 18.5 7 6 10.4z" fill="#e0311e"/><path d="M3.5 21.5h9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+              <span class="mc-num" id="mineCounterNum">7</span>
+            </span>
             <span class="board-id" id="boardId" aria-hidden="true"></span>
           </div>
           <div class="status-actions">
@@ -1072,6 +1079,7 @@
         var rowHintsEl = document.getElementById('rowHints');
         var pCornerEl = document.getElementById('pCorner');
         var counterEl = document.getElementById('mineCounter');
+        var counterMainEl = document.getElementById('mineCounterMain');
         var counterNumEl = document.getElementById('mineCounterNum');
         var boardIdEl = document.getElementById('boardId');
         var resetBtn = document.getElementById('resetBtn');
@@ -2009,7 +2017,7 @@
           });
           rowHintEls.forEach(function (el) { el.classList.remove('hint-premise'); });
           colHintEls.forEach(function (el) { el.classList.remove('hint-premise'); });
-          counterEl.classList.remove('hint-premise');
+          counterMainEl.classList.remove('hint-premise');
           hintStage = 0;
           hintTargets = [];
           hintPremises = null;
@@ -2034,7 +2042,7 @@
           hintPremises.cols.forEach(function (c) {
             if (colHintEls[c]) colHintEls[c].classList.add('hint-premise');
           });
-          if (hintPremises.total) counterEl.classList.add('hint-premise');
+          if (hintPremises.total) counterMainEl.classList.add('hint-premise');
         }
 
         if (hintBtn) hintBtn.addEventListener('click', function () {

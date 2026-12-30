@@ -3129,16 +3129,15 @@
           boardWrapEl.classList.toggle('memo-on', on);
           if (on) { clearPress(); clearHoverHighlight(); }
         }
-        memoBtn.addEventListener('click', function () { setMemoMode(!memoMode); });
+        memoBtn.addEventListener('click', function () { sndReveal(); setMemoMode(!memoMode); });
         memoEraseBtn.addEventListener('click', function () {
           if (over || snapshotMode) return;
-          var changed = false;
+          sndReveal();
           cells.forEach(function (cell) {
-            if (cell.memo || cell.origin) { cell.memo = 0; cell.origin = false; renderCell(cell); changed = true; }
+            if (cell.memo || cell.origin) { cell.memo = 0; cell.origin = false; renderCell(cell); }
           });
           delete memoStore[memoKey()];
           delete memoOriginStore[memoKey()];
-          if (changed) tick(1200, 0.06);
         });
 
         /* ---------------- actions ---------------- */
@@ -4321,6 +4320,7 @@
 
         resetBtn.addEventListener('click', function () {
           if (expanding || clearing) return;
+          sndReveal();
           // Reset always returns the special board to phase 1 —
           // and draws a different pool board for the new game.
           if (picIdx === SPECIAL_IDX) { specialPhase = 0; drawPoolIndex(); }
@@ -4365,6 +4365,7 @@
           // clear beat is locked the same way: the position is
           // mid-sequence, not yet a finalized clear.
           if (expanding || clearing) return;
+          sndReveal();
           var url = buildSnapshotUrl();
           var win = null;
           try { win = window.open(url, '_blank'); } catch (e) { win = null; }

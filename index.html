@@ -141,6 +141,14 @@
       }
       .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .seg[hidden] { display: none; }
+      /* Number row only: every chip shares one minimum width,
+         sized for the widest label in the row (#16 / ++), so
+         #1 and #16 — and +, ++, * in the [?] subcategory row —
+         all render the same width, with or without the ✓
+         clear badge (the badge itself is absolutely
+         positioned and never affects layout). The size row
+         above keeps its content-sized chips. */
+      #numSeg button { min-width: 56px; text-align: center; }
 
       /* ---------- game panel ---------- */
       .panel {
@@ -785,6 +793,7 @@
         main { padding: 12px 8px 26px; gap: 10px; }
         .panel { padding: 9px 10px 10px; }
         .seg button { padding: 6px 10px; font-size: 13px; }
+        #numSeg button { min-width: 48px; }
         /* Narrower chrome at phone width: main 16 + panel 20 = 36px. */
         #board { width: min(calc(var(--cols) * var(--fxpitch, 46px)), calc(100vw - 36px)); }
         .board-wrap.has-picross { grid-template-columns: 52px auto; }

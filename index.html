@@ -920,7 +920,7 @@
         // special expand slot (special: "expand"). It carries
         // no board data of its own — the board in play is drawn
         // from SPECIAL_POOL below (32 boards in three tiers —
-        // [γ] normal, [β] high, [α] super-high — see currentTier /
+        // + normal, ++ high, * super-high — see currentTier /
         // currentPoolIndex).
         // A pool board's phase1 is a normal 8x8 board; clearing it
         // grows the board into full, a 16x16 board whose top-left
@@ -1037,12 +1037,12 @@
 
         // The special expand boards are a pool of 32 verified boards
         // (SPECIAL_POOL, in rank order), split into three tiers:
-        // indices 0-3 are the super-high tier ([α], tier numbers
-        // 1-4), 4-11 the high tier ([β], 1-8) and 12-31 the normal
-        // tier ([γ], 1-20). The size row carries a single [?]
-        // chip for the whole special category; while it is
-        // selected, the number row below carries the three
-        // subcategory chips ([γ] [β] [α], in that order) instead
+        // indices 0-3 are the super-high tier (*), 4-11 the high
+        // tier (++) and 12-31 the normal tier (+). The size row
+        // carries a single [?] chip for the whole special
+        // category; while it is selected, the number row below
+        // carries the three subcategory chips (+ ++ *, in that
+        // order) instead
         // of board numbers. Selecting a subcategory — or
         // pressing reset while it is showing — draws a board from that tier at
         // random, never repeating the board currently loaded (see
@@ -1377,14 +1377,14 @@
         // full 16x16. expanding is the input lock while that runs.
         var specialPhase = 0;
         var expanding = false;
-        // The pool's three tiers, in subcategory chip order: [γ] is
-        // the normal tier, [β] the high tier, [α] the super-high
+        // The pool's three tiers, in subcategory chip order: "+" is
+        // the normal tier, "++" the high tier, "*" the super-high
         // tier. start/count locate the tier inside SPECIAL_POOL
-        // (rank order: α first, then β, then γ).
+        // (rank order: super-high first, then high, then normal).
         var SPECIAL_TIERS = [
-          { key: 'gamma', greek: 'γ', start: 12, count: 20 },
-          { key: 'beta', greek: 'β', start: 4, count: 8 },
-          { key: 'alpha', greek: 'α', start: 0, count: 4 }
+          { key: 'gamma', mark: '+', start: 12, count: 20 },
+          { key: 'beta', mark: '++', start: 4, count: 8 },
+          { key: 'alpha', mark: '*', start: 0, count: 4 }
         ];
         function tierByKey(key) {
           for (var i = 0; i < SPECIAL_TIERS.length; i++) if (SPECIAL_TIERS[i].key === key) return SPECIAL_TIERS[i];
@@ -1397,19 +1397,20 @@
           }
           return SPECIAL_TIERS[0];
         }
-        // Board-id label for a pool board: the tier's Greek letter
-        // plus the board's number within its tier (α1-4, β1-8,
-        // γ1-20).
+        // Board-id label for a pool board: "#" plus the board's
+        // number across the whole pool (1-32, in SPECIAL_POOL
+        // order) plus the tier's mark — e.g. #22+ (normal),
+        // #5++ (high), #2* (super-high).
         function poolBoardLabel(gi) {
           var t = tierOfPoolIndex(gi);
-          return t.greek + (gi - t.start + 1);
+          return '#' + (gi + 1) + t.mark;
         }
         // Which tier is in play, and which SPECIAL_POOL board of
         // that tier. A fresh draw happens every time a special
         // board is loaded — selecting a tier chip, or pressing
         // reset while a special board is showing — and never
         // repeats the board currently loaded. The first load of
-        // the page starts inside the normal ([γ]) tier.
+        // the page starts inside the normal (+) tier.
         var currentTier = 'gamma';
         var currentPoolIndex = 12 + Math.floor(Math.random() * 20);
         // Snapshot pins: a version-4 snapshot fixes the pool board
@@ -1679,7 +1680,8 @@
               // board of the previous pool by index — both keep the
               // old "#N" label they were taken with. Version-4
               // snapshots pin a current-pool board and take the
-              // tier label, exactly like live play.
+              // pool label (# + pool number + tier mark), exactly
+              // like live play.
               if (snapshotLegacy) text = '#4';
               else if (snapshotLegacyPool) text = snapshotPoolIndex >= 0 ? '#' + (snapshotPoolIndex + 1) : '';
               else if (snapshotPoolIndex >= 0) text = poolBoardLabel(snapshotPoolIndex);
@@ -3357,8 +3359,8 @@
           sndWin();
           // No time display: the only clear feedback is the ✓ badge
           // on the selector chip; the message area stays empty.
-          // The special board's badge is per tier: clearing a [γ]
-          // board marks only the [γ] chip, and so on.
+          // The special board's badge is per tier: clearing a +
+          // board marks only the + chip, and so on.
           clearedBoards[picIdx === SPECIAL_IDX ? 'pic' + picIdx + ':' + currentTier : 'pic' + picIdx] = true;
           messageEl.textContent = '';
           syncSelectors();
@@ -4447,7 +4449,7 @@
         // number row is rebuilt whenever the size changes, since
         // sizes have different board counts; while [?] is
         // selected it instead holds the subcategory chips
-        // ([γ] [β] [α]). A number button gains a ✓ once that
+        // (+ ++ *). A number button gains a ✓ once that
         // board has been cleared this session.
         var sizeSegEl = document.getElementById('sizeSeg');
         var numSegEl = document.getElementById('numSeg');
@@ -4471,10 +4473,10 @@
         // [?], for the whole special category — the counterpart
         // of a size chip like [5x5]. While [?] is selected, the
         // number row below swaps its number chips for the three
-        // subcategory chips ([γ] normal, [β] high, [α]
+        // subcategory chips (+ normal, ++ high, *
         // super-high, in that order), the counterpart of the
         // #1 … chips. Selecting [?] starts in the default
-        // subcategory [γ]; selecting a subcategory — or pressing
+        // subcategory +; selecting a subcategory — or pressing
         // reset while it is showing — draws a board from that
         // tier at random (never the board currently loaded).
         var specialBtn = document.createElement('button');
@@ -4517,7 +4519,7 @@
           subBtns = SPECIAL_TIERS.map(function (t) {
             var btn = document.createElement('button');
             btn.type = 'button';
-            btn.textContent = t.greek;
+            btn.textContent = t.mark;
             btn.addEventListener('click', function () {
               if (expanding || clearing) return;
               sndReveal();
@@ -4550,7 +4552,7 @@
             // (phase 1 alone never sets it).
             subBtns.forEach(function (btn, ti) {
               var t = SPECIAL_TIERS[ti];
-              var label = t.greek;
+              var label = t.mark;
               btn.textContent = label;
               if (clearedBoards['pic' + SPECIAL_IDX + ':' + t.key]) {
                 var sbadge = document.createElement('span');

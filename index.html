@@ -1039,9 +1039,12 @@
         // (SPECIAL_POOL, in rank order), split into three tiers:
         // indices 0-3 are the super-high tier ([α], tier numbers
         // 1-4), 4-11 the high tier ([β], 1-8) and 12-31 the normal
-        // tier ([γ], 1-20). The size row carries one chip per tier
-        // ([γ] [β] [α]); selecting a tier — or pressing reset
-        // while it is showing — draws a board from that tier at
+        // tier ([γ], 1-20). The size row carries a single [?]
+        // chip for the whole special category; while it is
+        // selected, the number row below carries the three
+        // subcategory chips ([γ] [β] [α], in that order) instead
+        // of board numbers. Selecting a subcategory — or
+        // pressing reset while it is showing — draws a board from that tier at
         // random, never repeating the board currently loaded (see
         // currentTier / currentPoolIndex / drawPoolIndex), and
         // activeBoard resolves the slot's phase1 / full from the
@@ -1374,7 +1377,7 @@
         // full 16x16. expanding is the input lock while that runs.
         var specialPhase = 0;
         var expanding = false;
-        // The pool's three tiers, in size-row chip order: [γ] is
+        // The pool's three tiers, in subcategory chip order: [γ] is
         // the normal tier, [β] the high tier, [α] the super-high
         // tier. start/count locate the tier inside SPECIAL_POOL
         // (rank order: α first, then β, then γ).
@@ -4437,12 +4440,14 @@
           updateHintStates();
         }
 
-        // Two-row selector: size row ([5x5] … [12x12]) and number row
-        // (#1 … #16, or #1 … #8 for 12x12), both built from
-        // SIZE_GROUPS. The number row is rebuilt whenever the size
-        // changes, since sizes have different board counts. A number
-        // button gains a ✓ once that board has been cleared this
-        // session.
+        // Two-row selector: size row ([5x5] … [12x12], plus the
+        // special category's [?]) and number row (#1 … #16, or
+        // #1 … #8 for 12x12), both built from SIZE_GROUPS. The
+        // number row is rebuilt whenever the size changes, since
+        // sizes have different board counts; while [?] is
+        // selected it instead holds the subcategory chips
+        // ([γ] [β] [α]). A number button gains a ✓ once that
+        // board has been cleared this session.
         var sizeSegEl = document.getElementById('sizeSeg');
         var numSegEl = document.getElementById('numSeg');
         SIZE_GROUPS.forEach(function (g, si) {
@@ -4461,32 +4466,36 @@
           });
           sizeSegEl.appendChild(btn);
         });
-        // Special expand boards: three extra chips on the size
-        // row, one per pool tier — [γ] (normal), [β] (high),
-        // [α] (super-high), in that order. They have no number
-        // row — selecting a tier starts a board drawn from that
-        // tier (phase 1) at once, and the number row hides while
-        // a special board is the selected one.
-        var specialBtns = SPECIAL_TIERS.map(function (t) {
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.textContent = '[' + t.greek + ']';
-          btn.addEventListener('click', function () {
-            if (expanding || clearing) return;
-            sndReveal();
-            specialPhase = 0;
-            currentTier = t.key;
-            drawPoolIndex();
-            picIdx = SPECIAL_IDX;
-            numSegEl.hidden = true;
-            syncSelectors();
-            newGame();
-          });
-          sizeSegEl.appendChild(btn);
-          return btn;
+        // Special expand boards: one extra chip on the size row,
+        // [?], for the whole special category — the counterpart
+        // of a size chip like [5x5]. While [?] is selected, the
+        // number row below swaps its number chips for the three
+        // subcategory chips ([γ] normal, [β] high, [α]
+        // super-high, in that order), the counterpart of the
+        // #1 … chips. Selecting [?] starts in the default
+        // subcategory [γ]; selecting a subcategory — or pressing
+        // reset while it is showing — draws a board from that
+        // tier at random (never the board currently loaded).
+        var specialBtn = document.createElement('button');
+        specialBtn.type = 'button';
+        specialBtn.textContent = '[?]';
+        specialBtn.addEventListener('click', function () {
+          if (expanding || clearing) return;
+          sndReveal();
+          specialPhase = 0;
+          currentTier = 'gamma';
+          drawPoolIndex();
+          picIdx = SPECIAL_IDX;
+          numSegEl.hidden = false;
+          buildSubSeg();
+          syncSelectors();
+          newGame();
         });
+        sizeSegEl.appendChild(specialBtn);
+        var subBtns = [];
         function buildNumSeg() {
           numSegEl.innerHTML = '';
+          subBtns = [];
           SIZE_GROUPS[sizeIdx].entries.forEach(function (e, ni) {
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -4502,16 +4511,63 @@
             numSegEl.appendChild(btn);
           });
         }
+        function buildSubSeg() {
+          numSegEl.innerHTML = '';
+          subBtns = SPECIAL_TIERS.map(function (t) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.textContent = t.greek;
+            btn.addEventListener('click', function () {
+              if (expanding || clearing) return;
+              sndReveal();
+              specialPhase = 0;
+              currentTier = t.key;
+              drawPoolIndex();
+              picIdx = SPECIAL_IDX;
+              syncSelectors();
+              newGame();
+            });
+            numSegEl.appendChild(btn);
+            return btn;
+          });
+        }
         function syncSelectors() {
           Array.prototype.forEach.call(sizeSegEl.children, function (b, i) {
-            // The tier chips are the last three children; they are
-            // synced by tier below, and while a special board is
-            // the selected one no size chip may stay pressed.
-            if (specialBtns.indexOf(b) !== -1) return;
+            // The [?] chip is the last child of the size row; it
+            // is synced separately below, and while a special
+            // board is the selected one no size chip may stay
+            // pressed.
+            if (b === specialBtn) return;
             b.setAttribute('aria-pressed', (picIdx !== SPECIAL_IDX && i === sizeIdx) ? 'true' : 'false');
           });
+          specialBtn.setAttribute('aria-pressed', picIdx === SPECIAL_IDX ? 'true' : 'false');
+          if (picIdx === SPECIAL_IDX) {
+            // The number row currently holds the subcategory
+            // chips. They ride the same cleared-badge mechanism
+            // as the number chips, one badge per tier; a tier's
+            // ✓ means a full 16x16 of that tier was cleared
+            // (phase 1 alone never sets it).
+            subBtns.forEach(function (btn, ti) {
+              var t = SPECIAL_TIERS[ti];
+              var label = t.greek;
+              btn.textContent = label;
+              if (clearedBoards['pic' + SPECIAL_IDX + ':' + t.key]) {
+                var sbadge = document.createElement('span');
+                sbadge.className = 'clear-badge';
+                sbadge.textContent = '✓';
+                sbadge.setAttribute('aria-hidden', 'true');
+                btn.appendChild(sbadge);
+                btn.setAttribute('aria-label', label + ' クリア済み');
+              } else {
+                btn.removeAttribute('aria-label');
+              }
+              btn.setAttribute('aria-pressed', currentTier === t.key ? 'true' : 'false');
+            });
+            return;
+          }
           Array.prototype.forEach.call(numSegEl.children, function (b, ni) {
             var e = SIZE_GROUPS[sizeIdx].entries[ni];
+            if (!e) return;
             var isCleared = clearedBoards['pic' + e.idx] !== undefined;
             b.textContent = '#' + e.num;
             if (isCleared) {
@@ -4526,28 +4582,9 @@
             }
             b.setAttribute('aria-pressed', e.idx === picIdx ? 'true' : 'false');
           });
-          // The tier chips ride the same cleared-badge mechanism
-          // as the number chips, one badge per tier; a tier's ✓
-          // means a full 16x16 of that tier was cleared (phase 1
-          // alone never sets it).
-          specialBtns.forEach(function (btn, ti) {
-            var t = SPECIAL_TIERS[ti];
-            var label = '[' + t.greek + ']';
-            btn.textContent = label;
-            if (clearedBoards['pic' + SPECIAL_IDX + ':' + t.key]) {
-              var sbadge = document.createElement('span');
-              sbadge.className = 'clear-badge';
-              sbadge.textContent = '✓';
-              sbadge.setAttribute('aria-hidden', 'true');
-              btn.appendChild(sbadge);
-              btn.setAttribute('aria-label', label + ' クリア済み');
-            } else {
-              btn.removeAttribute('aria-label');
-            }
-            btn.setAttribute('aria-pressed', (picIdx === SPECIAL_IDX && currentTier === t.key) ? 'true' : 'false');
-          });
         }
-        buildNumSeg();
+        if (picIdx === SPECIAL_IDX) buildSubSeg();
+        else buildNumSeg();
         syncSelectors();
 
         function setMode(m) {
